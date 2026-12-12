@@ -1,0 +1,24 @@
+{
+  "name": "Pulau Jaka Live — Kota Modern",
+  "short_name": "Pulau Jaka",
+  "description": "Game Interaktif TikTok Live 3D Pulau Jaka Kota Modern",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090b14",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

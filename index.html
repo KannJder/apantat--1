@@ -1,0 +1,2325 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pulau Jaka Live — Seleksi Warga & AI Voice TikTok</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090b14;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #ffffff;
+      user-select: none;
+    }
+
+    #app-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 25%, #192447 0%, #090b14 75%);
+    }
+
+    #stage-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 460px;
+      max-height: 920px;
+      overflow: hidden;
+      background: #38bdf8;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+    }
+
+    @media (min-width: 520px) {
+      #stage-frame {
+        height: 94vh;
+        border-radius: 26px;
+        border: 2px solid rgba(255, 255, 255, 0.14);
+      }
+    }
+
+    #three-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .glass-pill {
+      background: rgba(12, 16, 28, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .gift-btn {
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .gift-btn:active {
+      transform: scale(0.92);
+    }
+
+    #chat-feed {
+      mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 100%);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.84) translateY(10px); opacity: 0; }
+      75% { transform: scale(1.03) translateY(-1px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes stampSlam {
+      0% { transform: scale(2.4) rotate(-18deg); opacity: 0; }
+      65% { transform: scale(0.92) rotate(-8deg); opacity: 1; }
+      100% { transform: scale(1) rotate(-10deg); opacity: 1; }
+    }
+    .stamp-slam {
+      animation: stampSlam 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes floatHeart {
+      0% { transform: translateY(0) scale(0.7); opacity: 0.95; }
+      100% { transform: translateY(-130px) translateX(var(--dx, 10px)) scale(1.25); opacity: 0; }
+    }
+    .floating-heart {
+      position: absolute;
+      bottom: 64px;
+      right: 18px;
+      pointer-events: none;
+      animation: floatHeart 1.7s ease-out forwards;
+      font-size: 20px;
+      z-index: 40;
+    }
+
+    #nuke-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, #fff7ed 0%, #fb923c 45%, rgba(239,68,68,0.85) 100%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 45;
+      transition: opacity 0.15s ease;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+</head>
+<body>
+  <div id="app-shell">
+    <div id="stage-frame">
+      <canvas id="three-canvas"></canvas>
+      <div id="nuke-flash"></div>
+
+      <!-- Floating TikTok Profile & Username Tags -->
+      <div id="nametags-layer" class="absolute inset-0 z-10 pointer-events-none overflow-hidden"></div>
+
+      <!-- Floating Character Speech Bubble -->
+      <div id="char-bubble" class="hidden absolute z-30 pointer-events-none -translate-x-1/2 -translate-y-full">
+        <div class="bg-white text-slate-900 rounded-2xl px-3 py-1.5 shadow-xl border-2 border-amber-400 text-[11px] font-extrabold max-w-[210px] text-center leading-tight animate-pop relative">
+          <span id="char-bubble-text"></span>
+          <div class="w-2.5 h-2.5 bg-white border-r-2 border-b-2 border-amber-400 rotate-45 absolute left-1/2 -translate-x-1/2 -bottom-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Pre-Live & Audio Settings Modal (Modeled after TikTok Live HRD/Island Studio) -->
+      <div id="setup-modal" class="absolute inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3">
+        <div class="w-full max-w-[410px] max-h-[92vh] overflow-y-auto no-scrollbar bg-slate-900 border-2 border-amber-400/50 rounded-2xl shadow-2xl text-white">
+          <div class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur px-4 py-3 border-b border-white/10 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-base">⚙️</span>
+              <h2 class="text-xs font-black tracking-wide text-amber-300 uppercase">Pengaturan Live & Audio</h2>
+            </div>
+            <button id="btn-close-setup" type="button" class="w-7 h-7 rounded-full bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 font-black text-xs flex items-center justify-center">✕</button>
+          </div>
+
+          <div class="p-2.5 space-y-2 text-xs">
+            <!-- Section 0: Identitas Pulau -->
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="text-[11px] font-black text-amber-300 uppercase">0. Identitas Pulau & Tuan Rumah</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-300 mb-1">Nama Tuan Rumah</label>
+                  <input id="cfg-host" type="text" maxlength="18" value="Tuan Jaka" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-300 mb-1">Nama Pulau</label>
+                  <input id="cfg-island" type="text" maxlength="18" value="Pulau Jaka" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 1: Penghubung PC / TikFinity -->
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="text-[11px] font-black text-cyan-300 uppercase">1. Penghubung TikFinity / IndoFinity (Opsional)</div>
+              <input id="cfg-ws-url" type="text" placeholder="wss://192.168.1.x:21214/ (kosongkan untuk mode demo)" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2.5 py-1.5 text-[11px] text-cyan-200 focus:outline-none focus:border-cyan-400" />
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btn-ws-connect" type="button" class="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] active:scale-95">🔌 Hubungkan WS</button>
+                <button id="btn-cfg-autolive" type="button" class="py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-[11px] active:scale-95">⚡ Demo Auto: ON</button>
+              </div>
+              <div id="ws-status" class="text-[10px] text-slate-400 leading-tight">Mode Demo Auto aktif. Gift WS: 1c=Skip, 5c=Super Skip, 20c=VIP, 30c+=Nuklir, Gift Rumah=Bikin Rumah, 500 Tap Like=Kejutan.</div>
+            </div>
+
+            <!-- Section 2: Karakter Tuan Jaka -->
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="text-[11px] font-black text-amber-300 uppercase">2. Karakter Tuan Jaka (Kesulitan & Ekspresi)</div>
+              <div>
+                <div class="text-[10px] text-slate-300 mb-1">Tingkat Kesulitan Diterima:</div>
+                <div class="grid grid-cols-3 gap-1.5" id="grp-difficulty">
+                  <button type="button" data-diff="mudah" class="diff-btn py-1.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] font-bold">😊 Mudah</button>
+                  <button type="button" data-diff="sedang" class="diff-btn py-1.5 rounded-lg bg-amber-500 text-slate-950 border border-amber-300 text-[11px] font-black">🧐 Sedang</button>
+                  <button type="button" data-diff="sulit" class="diff-btn py-1.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] font-bold">😈 Sulit</button>
+                </div>
+              </div>
+              <div>
+                <div class="text-[10px] text-slate-300 mb-1">Gaya Bicara Tuan Jaka (Ekspresi):</div>
+                <div class="grid grid-cols-3 gap-1.5" id="grp-style">
+                  <button type="button" data-style="halus" class="style-btn py-1.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] font-bold">🌸 Halus</button>
+                  <button type="button" data-style="sedang" class="style-btn py-1.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] font-bold">🎙️ Sedang</button>
+                  <button type="button" data-style="ekspresif" class="style-btn py-1.5 rounded-lg bg-amber-500 text-slate-950 border border-amber-300 text-[11px] font-black">🔥 Ekspresif</button>
+                </div>
+              </div>
+              <label class="flex items-center justify-between pt-1 cursor-pointer">
+                <span class="text-[11px] text-amber-200 font-bold">🤖 Otomatis Setuju / Tendang</span>
+                <input id="cfg-autojudge" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded" />
+              </label>
+            </div>
+
+            <!-- Section 3: API Key DeepSeek -->
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-black text-indigo-300 uppercase">3. API Key DeepSeek (Otak AI)</span>
+                <button id="btn-toggle-ds" type="button" class="text-[10px] text-slate-300 underline">👁️ Lihat</button>
+              </div>
+              <input id="cfg-deepseek-key" type="password" placeholder="sk-... (opsional, untuk balasan AI dinamis)" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-400" />
+            </div>
+
+            <!-- Section 4: Suara Narator Bawaan (Gratis Tanpa API Key) -->
+            <div class="bg-slate-800/60 border border-white/10 rounded-xl p-2 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-black text-emerald-300 uppercase">4. Suara Narator & Efek (Tanpa API Key)</span>
+                <button id="btn-test-voice" type="button" class="px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] active:scale-95">🔊 Tes Suara</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-300 mb-1">Karakter Suara</label>
+                  <select id="cfg-voice-tone" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2 py-1.5 text-[11px] text-white">
+                    <option value="tegas" selected>Tegas & Wibawa</option>
+                    <option value="ramah">Ramah & Santai</option>
+                    <option value="ceria">Ceria (Pitch Tinggi)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-300 mb-1">Mode Suara</label>
+                  <select id="cfg-voice-mode" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2 py-1.5 text-[11px] text-white">
+                    <option value="both" selected>TTS Indonesia + Chibi</option>
+                    <option value="tts">TTS Indonesia Saja</option>
+                    <option value="chibi">Chibi Voice Saja</option>
+                    <option value="off">Senyap</option>
+                  </select>
+                </div>
+              </div>
+              <div id="voice-status" class="hidden text-[10px] font-semibold leading-tight"></div>
+            </div>
+
+            <button id="btn-start-live" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 active:scale-95 text-white font-black text-xs tracking-wide shadow-lg">
+              💾 SIMPAN & MULAI LIVE TIKTOK
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Streamer & Stats HUD -->
+      <div class="absolute top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none">
+        <div class="flex flex-col gap-1.5 pointer-events-auto">
+          <div class="glass-pill rounded-full pl-1.5 pr-3 py-1 flex items-center gap-2">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-400 to-rose-500 flex items-center justify-center font-black text-sm text-slate-950 shadow">
+              👑
+            </div>
+            <div class="leading-tight">
+              <div class="text-xs font-extrabold tracking-tight flex items-center gap-1">
+                <span id="hud-host">Tuan Jaka</span>
+                <span class="px-1.5 py-0.5 text-[9px] rounded bg-rose-500 text-white font-bold">LIVE</span>
+              </div>
+              <div class="text-[10px] text-amber-300 font-semibold">
+                🏝️ <span id="hud-island">Pulau Jaka</span> • <span id="stat-citizens">0</span> Warga
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <div class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 text-emerald-300">
+              <span>🏠</span>
+              <span id="stat-houses">6</span> Rumah
+            </div>
+            <div class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 text-rose-300">
+              <span>❤️</span>
+              <span id="stat-likes">3.4K</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+          <div class="flex items-center gap-1.5">
+            <div class="glass-pill rounded-full px-2.5 py-1 text-[11px] font-bold flex items-center gap-1">
+              <span>👁️</span>
+              <span id="stat-viewers">142</span>
+            </div>
+            <button id="btn-sound" title="Suara" class="glass-pill rounded-full w-8 h-8 flex items-center justify-center text-sm hover:bg-white/10">🔊</button>
+            <button id="btn-open-setup" title="Pengaturan Live" class="glass-pill rounded-full w-8 h-8 flex items-center justify-center text-sm hover:bg-white/10">⚙️</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-cam" class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold text-amber-300 hover:bg-white/10">
+              🎥 Meja
+            </button>
+            <button id="btn-autojudge" class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold text-emerald-300 hover:bg-white/10">
+              🤖 Oto: ON
+            </button>
+            <button id="btn-autolive" class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold text-cyan-300 hover:bg-white/10">
+              ⚡ Tamu: ON
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Action / Gift Panel -->
+      <div class="absolute right-2.5 top-24 z-20 flex flex-col gap-1.5 w-28">
+        <button data-action="skip" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-cyan-400/50 hover:bg-cyan-500/20">
+          <span class="text-base">⏩</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-cyan-300">Skip Antri</div>
+            <div class="text-[8px] text-slate-300">1 Coin</div>
+          </div>
+        </button>
+
+        <button data-action="superskip" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-yellow-400/60 hover:bg-yellow-500/20">
+          <span class="text-base">⚡</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-yellow-300">Super Skip</div>
+            <div class="text-[8px] text-slate-300">5 Coin (Terdepan)</div>
+          </div>
+        </button>
+
+        <button data-action="vip" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-amber-400/50 hover:bg-amber-500/20">
+          <span class="text-base">👑</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-amber-300">VIP MASUK</div>
+            <div class="text-[8px] text-slate-300">Jalur Sultan</div>
+          </div>
+        </button>
+
+        <button data-action="kick" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-rose-400/50 hover:bg-rose-500/20">
+          <span class="text-base">🥾</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-rose-300">Tendang</div>
+            <div class="text-[8px] text-slate-300">Usir Warga</div>
+          </div>
+        </button>
+
+        <button data-action="surprise" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-purple-400/50 hover:bg-purple-500/20">
+          <span class="text-base">🎁</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-purple-300">Kejutan</div>
+            <div id="surprise-sub" class="text-[8px] text-slate-300">Tap 0/500</div>
+          </div>
+        </button>
+
+        <button data-action="house" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-emerald-400/50 hover:bg-emerald-500/20">
+          <span class="text-base">🏠</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-emerald-300">Bikin Rumah</div>
+            <div class="text-[8px] text-slate-300">Tambah Villa</div>
+          </div>
+        </button>
+
+        <button data-action="nuke" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-red-500/60 bg-red-950/50 hover:bg-red-600/30">
+          <span class="text-base">☢️</span>
+          <div class="leading-tight">
+            <div class="text-[10px] font-extrabold text-red-400">NUKLIR PULAU</div>
+            <div class="text-[8px] text-red-200">30 Coin • Reset</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Queue / Event Toast -->
+      <div id="event-toast" class="hidden absolute top-24 left-3 right-32 z-30 pointer-events-none">
+        <div class="glass-pill rounded-xl px-3 py-2 border-amber-400/60 shadow-lg animate-pop">
+          <div id="event-toast-title" class="text-[11px] font-black text-amber-300 uppercase tracking-wide"></div>
+          <div id="event-toast-desc" class="text-[11px] text-white font-medium mt-0.5"></div>
+        </div>
+      </div>
+
+      <!-- Live Dialogue & Applicant Decision Card (Modeled after HRD Interview Box) -->
+      <div id="dialogue-box" class="hidden absolute left-3 right-3 bottom-44 z-30">
+        <div class="bg-slate-950/88 backdrop-blur-md text-white rounded-2xl p-3 shadow-2xl border-2 border-amber-400/80 animate-pop relative overflow-hidden">
+          <div class="flex items-center justify-between mb-1">
+            <span id="dlg-speaker" class="text-[10px] font-black uppercase tracking-wider text-amber-300">
+              👑 TUAN JAKA • MENILAI PELAMAR
+            </span>
+            <span id="dlg-badge" class="text-[10px] font-bold text-slate-300">Antrean: 1</span>
+          </div>
+
+          <div id="dlg-text" class="text-xs font-semibold text-white leading-snug min-h-[34px]">
+            "Siapa kamu dan mau jadi apa di Pulau Jaka?"
+          </div>
+
+          <div id="app-stamp" class="hidden absolute right-3 top-6 px-2.5 py-1 border-4 rounded-lg font-black text-sm tracking-widest uppercase stamp-slam pointer-events-none">
+            DISETUJUI
+          </div>
+
+          <div id="dlg-actions" class="grid grid-cols-2 gap-2 mt-2.5">
+            <button id="btn-approve" class="py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-extrabold text-xs shadow transition">
+              ✅ SETUJUI
+            </button>
+            <button id="btn-reject" class="py-1.5 rounded-xl bg-rose-500 hover:bg-rose-600 active:scale-95 text-white font-extrabold text-xs shadow transition">
+              🥾 TENDANG
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Live Chat + Input -->
+      <div class="absolute bottom-0 left-0 right-0 z-20 p-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent">
+        <div id="chat-feed" class="h-28 overflow-y-auto no-scrollbar flex flex-col justify-end gap-1 mb-2 pr-8"></div>
+
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-2">
+          <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-amber-200 hover:bg-white/15" data-msg="Saya ingin jadi CEO Pulau Jaka, pengalaman ngatur 100 pulau!">💼 Jadi CEO</button>
+          <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-emerald-200 hover:bg-white/15" data-msg="Saya dokter spesialis pulau, siap jaga kesehatan warga!">🩺 Jadi Dokter</button>
+          <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-rose-200 hover:bg-white/15" data-msg="Saya mau jadi perampok di Pulau Jaka pak!">🏴‍☠️ Perampok</button>
+          <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-cyan-200 hover:bg-white/15" data-msg="Saya mau jadi asisten pribadi Tuan Jaka!">📋 Asisten</button>
+        </div>
+
+        <form id="chat-form" class="flex items-center gap-2">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="80"
+            placeholder="Ketik alasan masuk Pulau Jaka..."
+            class="flex-1 glass-pill rounded-full px-3.5 py-2 text-xs text-white placeholder-slate-300 focus:outline-none focus:border-amber-400"
+          />
+          <button type="submit" class="px-3.5 py-2 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-extrabold text-xs shadow">
+            Kirim
+          </button>
+          <button id="btn-like" type="button" class="w-9 h-9 rounded-full glass-pill flex items-center justify-center text-base active:scale-90">
+            ❤️
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. AUDIO ENGINE (Browser TTS Indonesia + Chibi Voice + SFX)
+    // =========================================================
+    const AudioEngine = (() => {
+      let ctx = null;
+      let muted = false;
+      let voiceTone = 'tegas';
+      let voiceMode = 'both';
+      let cachedVoices = [];
+      let ttsTimer = null;
+
+      if ('speechSynthesis' in window) {
+        const loadVoices = () => {
+          try { cachedVoices = window.speechSynthesis.getVoices() || []; } catch (_) {}
+        };
+        loadVoices();
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) ctx = new AC();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      }
+
+      function setConfig({ tone = 'tegas', mode = 'both' }) {
+        voiceTone = tone;
+        voiceMode = mode;
+        muted = (mode === 'off');
+      }
+
+      function playTone(freq, duration, type = 'sine', vol = 0.14, slideTo = null) {
+        if (muted) return;
+        ensureCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), ctx.currentTime + duration);
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      }
+
+      function sfxStamp() {
+        playTone(160, 0.12, 'triangle', 0.25, 55);
+        setTimeout(() => playTone(523.25, 0.14, 'sine', 0.14), 90);
+        setTimeout(() => playTone(659.25, 0.18, 'sine', 0.14), 170);
+        setTimeout(() => playTone(783.99, 0.25, 'sine', 0.16), 250);
+      }
+
+      function sfxKick() {
+        playTone(480, 0.28, 'sawtooth', 0.18, 90);
+        setTimeout(() => playTone(120, 0.22, 'square', 0.15, 40), 100);
+      }
+
+      function sfxPop() { playTone(420, 0.08, 'sine', 0.1, 680); }
+      function sfxVip() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.15), i * 85));
+      }
+      function sfxHouse() {
+        [261.63, 329.63, 392.0, 523.25].forEach((f, i) => setTimeout(() => playTone(f, 0.14, 'square', 0.08), i * 65));
+      }
+      function sfxNuke() {
+        playTone(720, 0.35, 'sawtooth', 0.18, 320);
+        setTimeout(() => playTone(95, 0.9, 'sawtooth', 0.28, 28), 320);
+      }
+
+      function playChibiVoice(text) {
+        if (muted) return;
+        ensureCtx();
+        if (!ctx) return;
+        const words = text.split(/\s+/).filter(Boolean);
+        const syllables = Math.min(12, Math.max(4, words.length * 2));
+        for (let i = 0; i < syllables; i++) {
+          setTimeout(() => {
+            if (muted || !ctx) return;
+            const osc = ctx.createOscillator();
+            const filter = ctx.createBiquadFilter();
+            const gain = ctx.createGain();
+            const f = 220 + Math.sin(i * 1.4) * 45 + (i % 3) * 18;
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f, ctx.currentTime);
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(780 + (i % 4) * 260, ctx.currentTime);
+            filter.Q.value = 3.0;
+            gain.gain.setValueAtTime(0.11, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.085);
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.09);
+          }, i * 95);
+        }
+      }
+
+      function speak(text, { isHost = true, onSuccess = null, onFallback = null } = {}) {
+        return new Promise((resolve) => {
+          if (muted || voiceMode === 'off') return resolve();
+          if (voiceMode === 'chibi') {
+            playChibiVoice(text);
+            if (onFallback) onFallback('chibi');
+            setTimeout(resolve, Math.min(2200, Math.max(700, text.length * 45)));
+            return;
+          }
+
+          let started = false;
+          let settled = false;
+          const finish = () => {
+            if (!settled) { settled = true; resolve(); }
+          };
+
+          if ('speechSynthesis' in window) {
+            try {
+              clearTimeout(ttsTimer);
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+              ttsTimer = setTimeout(() => {
+                try {
+                  const utter = new SpeechSynthesisUtterance(text);
+                  const idVoice = cachedVoices.find((v) => v.lang && v.lang.toLowerCase().startsWith('id'))
+                    || cachedVoices.find((v) => v.lang && v.lang.toLowerCase().startsWith('ms'));
+                  if (idVoice) utter.voice = idVoice;
+                  utter.lang = 'id-ID';
+                  utter.rate = voiceTone === 'ramah' ? 1.02 : 1.08;
+                  utter.pitch = isHost
+                    ? (voiceTone === 'ceria' ? 1.25 : voiceTone === 'tegas' ? 0.92 : 1.04)
+                    : 1.18;
+                  utter.onstart = () => {
+                    started = true;
+                    if (onSuccess) onSuccess('tts');
+                  };
+                  utter.onend = finish;
+                  utter.onerror = finish;
+                  window.speechSynthesis.speak(utter);
+                } catch (_) { finish(); }
+              }, 60);
+
+              setTimeout(() => {
+                if (!started) {
+                  if (voiceMode === 'both') playChibiVoice(text);
+                  if (onFallback) onFallback('chibi');
+                  setTimeout(finish, 900);
+                }
+              }, 1100);
+
+              // Safety cap so queue never stalls
+              setTimeout(finish, 9000);
+            } catch (_) {
+              if (voiceMode === 'both') playChibiVoice(text);
+              if (onFallback) onFallback('chibi');
+              setTimeout(finish, 900);
+            }
+          } else {
+            if (voiceMode === 'both') playChibiVoice(text);
+            if (onFallback) onFallback('chibi');
+            setTimeout(finish, 900);
+          }
+        });
+      }
+
+      function toggleMute() {
+        muted = !muted;
+        if (muted && 'speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+        return muted;
+      }
+
+      return { ensureCtx, setConfig, sfxStamp, sfxKick, sfxPop, sfxVip, sfxHouse, sfxNuke, speak, toggleMute };
+    })();
+
+    // =========================================================
+    // 2. THREE.JS 3D WORLD — PULAU JAKA (MEJA + PULAU)
+    // =========================================================
+    const canvas = document.getElementById('three-canvas');
+    const stageFrame = document.getElementById('stage-frame');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.NoToneMapping;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x38bdf8);
+    scene.fog = new THREE.Fog(0x38bdf8, 60, 140);
+
+    const camera = new THREE.PerspectiveCamera(44, 9 / 16, 0.1, 160);
+    // Two camera presets: 'desk' (close-up HRD style facing Tuan Jaka) & 'island' (wide street view)
+    const camPresets = {
+      desk: { pos: new THREE.Vector3(0.4, 3.35, 12.1), look: new THREE.Vector3(0.4, 2.35, 8.2) },
+      island: { pos: new THREE.Vector3(0, 9.6, 21.2), look: new THREE.Vector3(0, 1.4, -2.5) },
+    };
+    let currentCamMode = 'desk';
+    const curCamPos = camPresets.desk.pos.clone();
+    const curCamLook = camPresets.desk.look.clone();
+    camera.position.copy(curCamPos);
+    camera.lookAt(curCamLook);
+
+    function resizeRenderer() {
+      const w = stageFrame.clientWidth;
+      const h = stageFrame.clientHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resizeRenderer);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b82f6, 0.85);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    sunLight.position.set(10, 18, 16);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 55;
+    sunLight.shadow.camera.left = -12;
+    sunLight.shadow.camera.right = 12;
+    sunLight.shadow.camera.top = 12;
+    sunLight.shadow.camera.bottom = -12;
+    scene.add(sunLight);
+
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.45);
+    fillLight.position.set(-8, 6, 14);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xfef08a, 0.35);
+    rimLight.position.set(0, 8, -6);
+    scene.add(rimLight);
+
+    function makeSignTexture(bg, fg, line1, line2 = '', border = '#facc15') {
+      const c = document.createElement('canvas');
+      c.width = 900;
+      c.height = 192;
+      const g = c.getContext('2d');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, c.width, c.height);
+      g.strokeStyle = border;
+      g.lineWidth = 14;
+      g.strokeRect(7, 7, c.width - 14, c.height - 14);
+      g.fillStyle = fg;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      if (line2) {
+        g.font = '900 54px Inter, sans-serif';
+        g.fillText(line1, c.width / 2, 72);
+        g.font = '700 32px Inter, sans-serif';
+        g.fillStyle = '#fde047';
+        g.fillText(line2, c.width / 2, 132);
+      } else {
+        g.font = '900 56px Inter, sans-serif';
+        g.fillText(line1, c.width / 2, c.height / 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Modern Island City ("Kota Modern Pulau Jaka")
+    const cityColor = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+    function cityMat(hex, extra = {}) {
+      return new THREE.MeshStandardMaterial(Object.assign({ color: cityColor(hex), roughness: 0.65, metalness: 0.05 }, extra));
+    }
+    function cityTexture(w, h, draw, repeatX = 1, repeatY = 1) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return tex;
+    }
+    function addBox(parent, w, h, d, material, x, y, z, shadow = false) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      m.position.set(x, y, z);
+      m.castShadow = shadow;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+
+    const glassMat = cityMat('#7dd3fc', { roughness: 0.12, metalness: 0.35, emissive: cityColor('#0c4a6e'), emissiveIntensity: 0.35 });
+    const railMat = cityMat('#bae6fd', { roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.45 });
+    const steelMat = cityMat('#cbd5e1', { roughness: 0.3, metalness: 0.55 });
+    const darkSteelMat = cityMat('#334155', { roughness: 0.4, metalness: 0.45 });
+    const whiteWallMat = cityMat('#f8fafc', { roughness: 0.75 });
+    const woodMat = cityMat('#b7793f', { roughness: 0.7 });
+    const bushMat = cityMat('#15803d', { roughness: 0.9 });
+    const ledCyanMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const ledWarmMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+
+    // Langit gradasi
+    scene.background = cityTexture(8, 512, (g, w, h) => {
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#1d72d8');
+      grad.addColorStop(0.45, '#7cc4f8');
+      grad.addColorStop(1, '#dbeafe');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    });
+    scene.fog = new THREE.Fog(0xbfdbfe, 58, 150);
+
+    const ocean = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 240),
+      cityMat('#0e7fc0', { roughness: 0.35, metalness: 0.15 })
+    );
+    ocean.rotation.x = -Math.PI / 2;
+    ocean.position.y = -0.65;
+    scene.add(ocean);
+
+    // Island Perimeter (Pantai + Plaza Kota)
+    addBox(scene, 38, 0.6, 72, cityMat('#f3dfae', { roughness: 0.95 }), 0, -0.35, -18);
+    const lawnMat = cityMat('#4cae5b', { roughness: 0.95 });
+    addBox(scene, 34, 0.3, 68, lawnMat, 0, -0.05, -18);
+
+    // Jalan Raya + Trotoar Modern
+    const asphaltTex = cityTexture(128, 128, (g, w, h) => {
+      g.fillStyle = '#2b3442';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 700; i++) {
+        g.fillStyle = Math.random() > 0.5 ? '#343e4e' : '#242c38';
+        g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+    }, 3, 20);
+    addBox(scene, 7.0, 0.08, 48, new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 }), 0, 0.12, -10);
+
+    const paverTex = cityTexture(128, 128, (g, w, h) => {
+      g.fillStyle = '#d7dee8';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#a9b4c4';
+      g.lineWidth = 3;
+      for (let y = 0; y <= h; y += 64) {
+        for (let x = 0; x <= w; x += 64) g.strokeRect(x, y, 64, 64);
+      }
+    }, 2, 48);
+    const sidewalkMat = new THREE.MeshStandardMaterial({ map: paverTex, roughness: 0.8 });
+    [-4.5, 4.5].forEach((x) => addBox(scene, 2.0, 0.14, 48, sidewalkMat, x, 0.13, -10));
+    [-3.52, 3.52].forEach((x) => addBox(scene, 0.1, 0.05, 48, ledCyanMat, x, 0.18, -10));
+
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    for (let z = 12; z >= -32; z -= 3.0) {
+      addBox(scene, 0.18, 0.02, 1.5, stripeMat, 0, 0.17, z);
+    }
+    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+    [-3.2, 3.2].forEach((x) => addBox(scene, 0.09, 0.02, 48, whiteMat, x, 0.17, -10));
+    for (let x = -2.6; x <= 2.6; x += 1.05) {
+      addBox(scene, 0.6, 0.02, 2.0, whiteMat, x, 0.175, 5.4);
+    }
+
+    // Gedung Pencakar Langit Kaca
+    function makeWindowTexture(wallHex, repeatX, repeatY) {
+      return cityTexture(256, 256, (g, w, h) => {
+        g.fillStyle = wallHex;
+        g.fillRect(0, 0, w, h);
+        for (let row = 0; row < 4; row++) {
+          for (let col = 0; col < 4; col++) {
+            const x = col * 64 + 3;
+            const y = row * 64 + 9;
+            const grad = g.createLinearGradient(x, y, x + 58, y + 52);
+            const lit = (row * 5 + col * 3) % 7 === 0;
+            grad.addColorStop(0, lit ? '#fef3c7' : '#dff4ff');
+            grad.addColorStop(0.45, lit ? '#fcd34d' : '#6fb9e8');
+            grad.addColorStop(1, wallHex);
+            g.fillStyle = grad;
+            g.fillRect(x, y, 58, 52);
+          }
+        }
+      }, repeatX, repeatY);
+    }
+
+    // style: 'setback' | 'round' | 'twist' | 'fins'
+    function addSkyscraper(x, z, w, h, d, wallHex, accentHex = '#38bdf8', style = 'setback') {
+      const b = new THREE.Group();
+      const skin = (sw, sh) => new THREE.MeshStandardMaterial({
+        map: makeWindowTexture(wallHex, Math.max(1, Math.round(sw / 2.4)), Math.max(1, Math.round(sh / 3))),
+        roughness: 0.22,
+        metalness: 0.25,
+      });
+      const accentMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(accentHex) });
+
+      // Podium lobi
+      addBox(b, w + 0.8, 1.5, d + 0.8, whiteWallMat, 0, 0.75, 0, true);
+      addBox(b, w + 0.86, 0.85, d + 0.86, glassMat, 0, 0.65, 0);
+      addBox(b, w + 1.1, 0.16, d + 1.1, darkSteelMat, 0, 1.58, 0);
+
+      let top = h;
+      if (style === 'round') {
+        const r = w / 2;
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, h, 32), skin(w * 3, h));
+        body.position.y = h / 2;
+        body.castShadow = true;
+        b.add(body);
+        for (let y = h * 0.33; y <= h + 0.01; y += h * 0.335) {
+          const ring = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.05, r * 1.05, 0.18, 32), steelMat);
+          ring.position.y = y;
+          b.add(ring);
+        }
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(r * 0.82, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), glassMat);
+        dome.position.y = h;
+        b.add(dome);
+        top = h + r * 0.82;
+      } else if (style === 'twist') {
+        const floors = 12;
+        const fh = h / floors;
+        const mat = skin(w, fh);
+        for (let i = 0; i < floors; i++) {
+          const seg = addBox(b, w * 0.9, fh - 0.12, d * 0.9, mat, 0, i * fh + fh / 2, 0, true);
+          seg.rotation.y = i * 0.065;
+          const slab = addBox(b, w * 0.98, 0.12, d * 0.98, steelMat, 0, (i + 1) * fh - 0.06, 0);
+          slab.rotation.y = i * 0.065;
+        }
+      } else if (style === 'fins') {
+        addBox(b, w, h, d, skin(w, h), 0, h / 2, 0, true);
+        [-0.5, -0.17, 0.17, 0.5].forEach((f) => addBox(b, 0.12, h + 0.8, 0.28, whiteWallMat, f * w, (h + 0.8) / 2, d / 2 + 0.1));
+        addBox(b, w + 0.25, 0.3, d + 0.25, darkSteelMat, 0, h + 0.15, 0);
+        addBox(b, w * 0.55, 1.0, d * 0.55, steelMat, 0, h + 0.8, 0);
+        top = h + 1.3;
+      } else {
+        const h1 = h * 0.62;
+        const h2 = h * 0.26;
+        const h3 = h - h1 - h2;
+        addBox(b, w, h1, d, skin(w, h1), 0, h1 / 2, 0, true);
+        addBox(b, w + 0.2, 0.22, d + 0.2, whiteWallMat, 0, h1, 0);
+        addBox(b, w * 0.8, h2, d * 0.8, skin(w * 0.8, h2), 0, h1 + h2 / 2, 0, true);
+        addBox(b, w * 0.82, 0.2, d * 0.82, whiteWallMat, 0, h1 + h2, 0);
+        addBox(b, w * 0.56, h3, d * 0.56, skin(w * 0.56, h3), 0, h1 + h2 + h3 / 2, 0, true);
+        addBox(b, w * 0.6, 0.2, d * 0.6, darkSteelMat, 0, h + 0.05, 0);
+        addBox(b, 0.14, h1, 0.14, accentMat, -w / 2, h1 / 2, d / 2);
+        addBox(b, 0.14, h1, 0.14, accentMat, w / 2, h1 / 2, d / 2);
+      }
+
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.11, 2.4, 8), steelMat);
+      spire.position.y = top + 1.2;
+      b.add(spire);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), accentMat);
+      beacon.position.y = top + 2.45;
+      b.add(beacon);
+
+      b.position.set(x, 0.1, z);
+      scene.add(b);
+      return b;
+    }
+
+    // Skyline: gedung samping mundur supaya villa di depan jalan tetap terlihat
+    addSkyscraper(-14.4, -5, 3.8, 11.5, 3.8, '#1e4f8f', '#38bdf8', 'fins');
+    addSkyscraper(-14.6, -15, 4.0, 16.0, 4.0, '#0f6f6a', '#2dd4bf', 'twist');
+    addSkyscraper(-12.4, -28, 4.2, 15.5, 4.2, '#4a43b5', '#c084fc', 'setback');
+    addSkyscraper(14.4, -6, 3.8, 12.5, 3.8, '#0b6b9c', '#facc15', 'round');
+    addSkyscraper(14.6, -17, 4.0, 17.5, 4.0, '#3b4a61', '#38bdf8', 'setback');
+    addSkyscraper(12.4, -29, 4.2, 14.0, 4.2, '#9f2d55', '#fb7185', 'fins');
+    addSkyscraper(-4.4, -37, 4.8, 18.0, 4.6, '#1d5fd1', '#60a5fa', 'twist');
+    addSkyscraper(4.4, -39, 5.0, 21.0, 4.8, '#1e293b', '#facc15', 'setback');
+    addSkyscraper(0, -48, 4.6, 26.0, 4.6, '#2a6f97', '#67e8f9', 'round');
+    addSkyscraper(-10.5, -45, 4.4, 15.0, 4.4, '#475569', '#a5f3fc', 'fins');
+    addSkyscraper(10.5, -46, 4.4, 17.0, 4.4, '#155e75', '#f0abfc', 'twist');
+
+    // Lampu Jalan LED
+    [-3.7, 3.7].forEach((lx) => {
+      [-3, -10, -17, -24].forEach((lz) => {
+        const inward = lx > 0 ? -1 : 1;
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.1, 3.8, 10), darkSteelMat);
+        pole.position.set(lx, 2.0, lz);
+        pole.castShadow = true;
+        scene.add(pole);
+        addBox(scene, 0.95, 0.09, 0.16, darkSteelMat, lx + inward * 0.45, 3.88, lz);
+        addBox(scene, 0.5, 0.05, 0.22, ledWarmMat, lx + inward * 0.66, 3.82, lz);
+      });
+    });
+
+    // Mobil Listrik Modern
+    function addModernCar(x, z, color) {
+      const car = new THREE.Group();
+      const paint = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: 0.18, metalness: 0.4 });
+      addBox(car, 1.7, 0.42, 3.1, paint, 0, 0.48, 0, true);
+      addBox(car, 1.6, 0.16, 2.7, paint, 0, 0.76, 0);
+      addBox(car, 1.42, 0.42, 1.55, glassMat, 0, 1.03, -0.15, true);
+      addBox(car, 1.3, 0.09, 1.1, paint, 0, 1.28, -0.2);
+      addBox(car, 1.45, 0.09, 0.05, ledWarmMat, 0, 0.6, 1.56);
+      addBox(car, 1.45, 0.09, 0.05, new THREE.MeshBasicMaterial({ color: 0xff3b3b }), 0, 0.6, -1.56);
+      const tyreMat = cityMat('#111827', { roughness: 0.9 });
+      [-0.84, 0.84].forEach((wx) => {
+        [-1.0, 1.0].forEach((wz) => {
+          const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18), tyreMat);
+          tyre.rotation.z = Math.PI / 2;
+          tyre.position.set(wx, 0.34, wz);
+          car.add(tyre);
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.26, 12), steelMat);
+          rim.rotation.z = Math.PI / 2;
+          rim.position.set(wx, 0.34, wz);
+          car.add(rim);
+        });
+      });
+      car.position.set(x, 0.15, z);
+      scene.add(car);
+    }
+    addModernCar(1.8, -7.5, 0xfacc15);
+    addModernCar(-1.8, -15.5, 0xef4444);
+
+    // Awan lembut
+    const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false });
+    [[-10, 17, -54], [11, 21, -56], [-3, 28, -58]].forEach(([cx, cy, cz]) => {
+      const cl = new THREE.Group();
+      [[-1.5, 0, 1.0], [0, 0.35, 1.5], [1.6, 0, 1.1]].forEach(([ox, oy, s]) => {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(s, 16, 12), cloudMat);
+        b.position.set(ox, oy, 0);
+        b.scale.y = 0.55;
+        cl.add(b);
+      });
+      cl.position.set(cx, cy, cz);
+      scene.add(cl);
+    });
+
+    // Gerbang Digital ("PULAU JAKA")
+    function buildWelcomeArch() {
+      const arch = new THREE.Group();
+      [-4.6, 4.6].forEach((x) => {
+        addBox(arch, 0.55, 6.4, 0.7, darkSteelMat, x, 3.2, -1.2, true);
+        addBox(arch, 0.09, 6.0, 0.04, ledCyanMat, x, 3.2, -0.83);
+        addBox(arch, 0.9, 0.3, 1.0, steelMat, x, 0.3, -1.2);
+      });
+      addBox(arch, 9.7, 1.85, 0.6, darkSteelMat, 0, 5.4, -1.2, true);
+      addBox(arch, 10.6, 0.14, 0.9, steelMat, 0, 6.45, -1.2);
+      addBox(arch, 9.3, 0.07, 0.05, ledCyanMat, 0, 4.52, -0.86);
+
+      const signTex = makeSignTexture('#0f172a', '#ffffff', 'PULAU JAKA', 'TERIMA SEMUA ALASAN ABSURD', '#facc15');
+      window.archSignMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 1.55), new THREE.MeshBasicMaterial({ map: signTex }));
+      window.archSignMesh.position.set(0, 5.4, -0.82);
+      arch.add(window.archSignMesh);
+      scene.add(arch);
+    }
+    buildWelcomeArch();
+
+    function addPalmTree(x, z, scale = 1) {
+      const tree = new THREE.Group();
+      const planter = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.58, 0.45, 20), whiteWallMat);
+      planter.position.y = 0.22;
+      planter.castShadow = true;
+      tree.add(planter);
+      const trunkMat = cityMat('#8a5a32', { roughness: 0.9 });
+      for (let i = 0; i < 6; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.16 - i * 0.01, 0.21 - i * 0.01, 0.58, 10), trunkMat);
+        seg.position.set(i * i * 0.011, 0.6 + i * 0.54, 0);
+        seg.rotation.z = -i * 0.04;
+        seg.castShadow = true;
+        tree.add(seg);
+      }
+      const leafMat = cityMat('#22a34a', { roughness: 0.8 });
+      for (let i = 0; i < 8; i++) {
+        const frond = new THREE.Group();
+        const inner = addBox(frond, 0.46, 0.07, 1.15, leafMat, 0, 0.08, 0.55, true);
+        inner.rotation.x = -0.22;
+        const tip = addBox(frond, 0.28, 0.06, 0.95, leafMat, 0, -0.04, 1.52, true);
+        tip.rotation.x = 0.42;
+        frond.position.set(0.3, 3.55, 0);
+        frond.rotation.y = (i / 8) * Math.PI * 2;
+        tree.add(frond);
+      }
+      tree.position.set(x, 0.1, z);
+      tree.scale.setScalar(scale);
+      scene.add(tree);
+    }
+
+    // Villa Modern (atap datar, kaca lebar, aksen kayu)
+    const houseList = [];
+    function addHouse(x, z, wallColor, roofColor, animateDrop = false) {
+      const h = new THREE.Group();
+      const side = x < 0 ? 1 : -1; // arah jalan raya
+      const wallMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(wallColor).convertSRGBToLinear(), roughness: 0.6 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(roofColor).convertSRGBToLinear(), roughness: 0.45, metalness: 0.2 });
+
+      // Lantai dasar
+      addBox(h, 3.3, 1.35, 3.0, whiteWallMat, 0, 0.675, 0, true);
+      addBox(h, 1.9, 0.95, 0.06, glassMat, side * 0.45, 0.65, 1.52);
+      addBox(h, 0.06, 0.95, 2.1, glassMat, side * 1.67, 0.65, 0);
+      addBox(h, 0.62, 1.05, 0.08, woodMat, -side * 1.05, 0.53, 1.53);
+      addBox(h, 3.7, 0.16, 3.4, roofMat, 0, 1.43, 0, true);
+
+      // Lantai atas menjorok
+      addBox(h, 2.6, 1.3, 2.5, wallMat, -side * 0.3, 2.16, -0.2, true);
+      addBox(h, 1.8, 0.8, 0.06, glassMat, -side * 0.15, 2.15, 1.07);
+      [-0.75, -0.15, 0.45].forEach((fx) => addBox(h, 0.05, 0.8, 0.05, darkSteelMat, fx, 2.15, 1.11));
+      for (let i = 0; i < 4; i++) addBox(h, 0.09, 1.3, 0.09, woodMat, -side * (1.0 + i * 0.17), 2.16, 1.1);
+      addBox(h, 2.95, 0.18, 2.85, roofMat, -side * 0.3, 2.9, -0.2, true);
+
+      // Balkon kaca + panel surya
+      addBox(h, 3.6, 0.38, 0.05, railMat, 0, 1.7, 1.66);
+      addBox(h, 3.6, 0.05, 0.08, steelMat, 0, 1.9, 1.66);
+      const solarMat = cityMat('#1e3a8a', { roughness: 0.2, metalness: 0.6 });
+      [-0.65, 0.35].forEach((px) => {
+        const panel = addBox(h, 0.85, 0.05, 1.4, solarMat, -side * 0.3 + px, 3.12, -0.25);
+        panel.rotation.x = 0.18;
+      });
+
+      // Taman mini
+      [-1.35, -0.45, 0.45, 1.35].forEach((bx) => {
+        const bush = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), bushMat);
+        bush.position.set(bx, 0.18, 1.86);
+        h.add(bush);
+      });
+
+      h.position.set(x, animateDrop ? 10 : 0.1, z);
+      if (animateDrop) { h.userData.dropVel = 0; h.userData.dropping = true; }
+      scene.add(h);
+      houseList.push(h);
+      return h;
+    }
+
+    [
+      [-7.8, -5, 0xfef08a, 0xef4444], [-7.8, -12, 0x93c5fd, 0x1d4ed8], [-7.8, -19, 0xfda4af, 0xbe123c],
+      [7.8, -5, 0xa7f3d0, 0x047857], [7.8, -12, 0xc4b5fd, 0x6d28d9], [7.8, -19, 0xfdba74, 0xc2410c],
+    ].forEach(([x, z, wc, rc]) => addHouse(x, z, wc, rc));
+
+    [[-5.6, 1.5, 0.95], [5.6, 1.5, 1.0], [-5.8, -8.5, 1.1], [5.8, -8.5, 0.9]].forEach(([x, z, s]) => addPalmTree(x, z, s));
+
+    // Ultra-Crisp 512x512 Stylized Toy/Godot-Inspired Face Texture
+    function makeFaceTexture(skinHex, mood = 'happy', glasses = false) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#' + skinHex.toString(16).padStart(6, '0');
+      g.fillRect(0, 0, 512, 512);
+
+      // Soft warm cheek blush
+      g.fillStyle = 'rgba(244, 63, 94, 0.25)';
+      g.beginPath(); g.ellipse(108, 312, 46, 24, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(404, 312, 46, 24, 0, 0, Math.PI * 2); g.fill();
+
+      // Eyebrows
+      g.strokeStyle = '#3f2a20';
+      g.lineWidth = 13;
+      g.lineCap = 'round';
+      g.beginPath();
+      if (mood === 'mischief') {
+        g.moveTo(122, 184); g.lineTo(204, 204);
+        g.moveTo(390, 184); g.lineTo(308, 204);
+      } else {
+        g.moveTo(124, 188); g.quadraticCurveTo(164, 170, 206, 184);
+        g.moveTo(306, 184); g.quadraticCurveTo(348, 170, 388, 188);
+      }
+      g.stroke();
+
+      // Mata modern yang lebih halus
+      [170, 342].forEach((ex) => {
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.ellipse(ex, 248, 34, 36, 0, 0, Math.PI * 2); g.fill();
+
+        const iris = g.createLinearGradient(0, 220, 0, 282);
+        iris.addColorStop(0, '#0f172a');
+        iris.addColorStop(1, '#7c4a2d');
+        g.fillStyle = iris;
+        g.beginPath(); g.ellipse(ex, 252, 23, 28, 0, 0, Math.PI * 2); g.fill();
+
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(ex - 8, 240, 8, 0, Math.PI * 2); g.fill();
+
+        // Garis kelopak atas
+        g.strokeStyle = '#0f172a';
+        g.lineWidth = 10;
+        g.beginPath(); g.ellipse(ex, 248, 35, 37, 0, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+      });
+
+      // Cute Nose Dot
+      g.fillStyle = 'rgba(146, 64, 14, 0.35)';
+      g.beginPath(); g.ellipse(256, 304, 10, 7, 0, 0, Math.PI * 2); g.fill();
+
+      if (glasses) {
+        g.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        g.strokeStyle = '#dc2626';
+        g.lineWidth = 14;
+        g.beginPath(); g.roundRect(96, 196, 136, 92, 18); g.fill(); g.stroke();
+        g.beginPath(); g.roundRect(280, 196, 136, 92, 18); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(232, 238); g.lineTo(280, 238); g.stroke();
+      }
+
+      // Expressive Mouth
+      g.strokeStyle = '#7f1d1d';
+      g.fillStyle = '#ef4444';
+      g.lineWidth = 14;
+      g.lineCap = 'round';
+      g.beginPath();
+      if (mood === 'mischief') {
+        g.moveTo(192, 372); g.quadraticCurveTo(264, 412, 332, 352);
+        g.stroke();
+      } else {
+        g.arc(256, 348, 58, 0.14 * Math.PI, 0.86 * Math.PI);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#ffffff';
+        g.fillRect(212, 354, 88, 16);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createCharacter({ shirtColor = 0xec4899, pantsColor = 0x1e293b, skinColor = 0xfcd34d, isVip = false, isOfficer = false, role = '' } = {}) {
+      const group = new THREE.Group();
+      const lowerRole = (role || '').toLowerCase();
+      const isDoctor = lowerRole.includes('dokter');
+      const isCeo = lowerRole.includes('ceo') || lowerRole.includes('bos');
+      const isBandit = lowerRole.includes('perampok') || lowerRole.includes('bajak');
+
+      const finalShirt = isOfficer ? 0x1e3a8a : isDoctor ? 0xf8fafc : isCeo ? 0x0f172a : isBandit ? 0x7f1d1d : shirtColor;
+      const finalPants = isOfficer ? 0x0f172a : isDoctor ? 0x334155 : isCeo ? 0x1e293b : pantsColor;
+
+      const mat = (color, roughness = 0.5, metalness = 0.05) =>
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness, metalness });
+      // Kulit tidak dikonversi supaya warnanya sama persis dengan tekstur wajah
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.6 });
+      const shirtMat = mat(finalShirt, 0.55);
+      const pantsMat = mat(finalPants, 0.7);
+      const shoeMat = mat(isVip ? 0xfacc15 : 0xf8fafc, 0.35);
+      const soleMat = mat(isVip ? 0x78350f : 0x334155, 0.8);
+      const darkMat = mat(0x111827, 0.45);
+      const whiteMat = mat(0xf8fafc, 0.5);
+      const accentMat = mat(isVip ? 0xfacc15 : isOfficer ? 0xfacc15 : 0xef4444, 0.3, 0.35);
+
+      function part(parent, geo, material, x, y, z, sx = 1, sy = 1, sz = 1) {
+        const m = new THREE.Mesh(geo, material);
+        m.position.set(x, y, z);
+        m.scale.set(sx, sy, sz);
+        m.castShadow = true;
+        parent.add(m);
+        return m;
+      }
+      const ball = (r) => new THREE.SphereGeometry(r, 20, 16);
+      const tube = (top, bottom, len) => new THREE.CylinderGeometry(top, bottom, len, 16);
+
+      // Kaki ramping + sneakers
+      function makeLeg(side) {
+        const leg = new THREE.Group();
+        leg.position.set(side * 0.2, 0.85, 0);
+        part(leg, ball(0.17), pantsMat, 0, 0, 0);
+        part(leg, tube(0.17, 0.13, 0.66), pantsMat, 0, -0.33, 0);
+        part(leg, ball(0.17), shoeMat, 0, -0.71, 0.08, 1.05, 0.75, 1.55);
+        part(leg, new THREE.BoxGeometry(0.33, 0.06, 0.5), soleMat, 0, -0.82, 0.08);
+        group.add(leg);
+        return leg;
+      }
+      const legL = makeLeg(-1);
+      const legR = makeLeg(1);
+
+      // Badan membulat (bahu lebar, pinggang ramping)
+      const profile = [[0, 0], [0.34, 0], [0.33, 0.18], [0.39, 0.5], [0.46, 0.74], [0.42, 0.9], [0.24, 0.99], [0, 1.0]]
+        .map(([r, y]) => new THREE.Vector2(r, y));
+      part(group, new THREE.LatheGeometry(profile, 28), shirtMat, 0, 0.9, 0, 1, 1, 0.66);
+      part(group, tube(0.345, 0.345, 0.11), darkMat, 0, 0.92, 0, 1, 1, 0.68);
+      part(group, new THREE.BoxGeometry(0.11, 0.08, 0.03), accentMat, 0, 0.92, 0.24);
+
+      const collar = part(group, new THREE.TorusGeometry(0.19, 0.045, 10, 24), isDoctor || isCeo || isOfficer ? whiteMat : shirtMat, 0, 1.87, 0);
+      collar.rotation.x = Math.PI / 2;
+
+      if (isOfficer || isCeo || isVip) {
+        part(group, new THREE.BoxGeometry(0.22, 0.34, 0.04), whiteMat, 0, 1.66, 0.275).rotation.x = -0.08;
+        part(group, new THREE.BoxGeometry(0.09, 0.46, 0.04), accentMat, 0, 1.52, 0.31).rotation.x = -0.1;
+        if (isOfficer) part(group, ball(0.06), accentMat, -0.22, 1.6, 0.27, 1, 1, 0.4);
+      } else if (isDoctor) {
+        const steth = part(group, new THREE.TorusGeometry(0.2, 0.025, 8, 24, Math.PI), darkMat, 0, 1.78, 0.28);
+        steth.rotation.z = Math.PI;
+        part(group, ball(0.055), accentMat, 0, 1.56, 0.31);
+      } else {
+        // Jaket hoodie: resleting + kantong
+        part(group, new THREE.BoxGeometry(0.035, 0.66, 0.02), whiteMat, 0, 1.45, 0.29).rotation.x = -0.09;
+        part(group, new THREE.BoxGeometry(0.4, 0.035, 0.02), darkMat, 0, 1.17, 0.26);
+        part(group, ball(0.25), shirtMat, 0, 1.78, -0.22, 1.15, 0.6, 0.7);
+      }
+
+      function makeArm(side) {
+        const arm = new THREE.Group();
+        arm.position.set(side * 0.5, 1.72, 0);
+        arm.rotation.z = side * 0.09;
+        part(arm, ball(0.155), shirtMat, 0, 0, 0);
+        part(arm, tube(0.14, 0.11, 0.46), shirtMat, 0, -0.23, 0);
+        part(arm, tube(0.1, 0.085, 0.34), skinMat, 0, -0.6, 0);
+        part(arm, tube(0.098, 0.098, 0.06), side < 0 ? darkMat : skinMat, 0, -0.71, 0);
+        part(arm, ball(0.115), skinMat, 0, -0.82, 0, 0.9, 1.05, 0.85);
+        return arm;
+      }
+      const armL = makeArm(-1);
+      const armR = makeArm(1);
+      group.add(armL);
+      group.add(armR);
+
+      part(group, tube(0.13, 0.15, 0.2), skinMat, 0, 1.94, 0);
+
+      // Kepala bulat dengan wajah melengkung
+      const head = part(group, new THREE.SphereGeometry(0.43, 32, 24), skinMat, 0, 2.34, 0, 1, 1.02, 0.96);
+      const faceTex = makeFaceTexture(skinColor, isBandit ? 'mischief' : 'happy', isOfficer || isVip);
+      const faceGeo = new THREE.SphereGeometry(0.433, 32, 24, Math.PI / 2 - 0.95, 1.9, Math.PI * 0.22, Math.PI * 0.64);
+      const face = part(head, faceGeo, new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.6 }), 0, 0, 0);
+      face.castShadow = false;
+      [-0.42, 0.42].forEach((ex) => part(group, ball(0.085), skinMat, ex, 2.3, 0, 0.6, 1, 0.8));
+
+      const hairColors = [0x1e293b, 0x451a03, 0x78350f, 0x0f172a, 0x92400e];
+      const hairMat = mat(hairColors[Math.floor(Math.random() * hairColors.length)], 0.55, 0.1);
+      const cap = (r, theta) => new THREE.SphereGeometry(r, 28, 16, 0, Math.PI * 2, 0, Math.PI * theta);
+      const backShell = (r) => new THREE.SphereGeometry(r, 28, 18, Math.PI, Math.PI, 0, Math.PI * 0.68);
+
+      if (isOfficer) {
+        part(group, backShell(0.45), hairMat, 0, 2.34, -0.01);
+        part(group, cap(0.47, 0.32), mat(0x1e3a8a, 0.5), 0, 2.37, -0.01).rotation.x = -0.18;
+        part(group, tube(0.43, 0.43, 0.09), accentMat, 0, 2.63, -0.03).rotation.x = -0.18;
+        part(group, tube(0.25, 0.25, 0.045), darkMat, 0, 2.63, 0.36, 1.2, 1, 0.8).rotation.x = 0.1;
+        part(group, ball(0.06), accentMat, 0, 2.72, 0.39);
+      } else if (isBandit) {
+        const beanieMat = mat(0x111827, 0.9);
+        part(group, cap(0.47, 0.36), beanieMat, 0, 2.36, -0.01).rotation.x = -0.2;
+        part(group, backShell(0.455), beanieMat, 0, 2.34, -0.01);
+        part(group, ball(0.09), beanieMat, 0, 2.85, -0.1);
+      } else {
+        part(group, cap(0.465, 0.31), hairMat, 0, 2.35, -0.01).rotation.x = -0.2;
+        part(group, backShell(0.458), hairMat, 0, 2.34, -0.01);
+        part(group, ball(0.22), hairMat, 0.09, 2.73, 0.14, 1.5, 0.55, 1.1).rotation.z = -0.22;
+        if (isVip) {
+          const crownMat = mat(0xfacc15, 0.2, 0.75);
+          part(group, new THREE.CylinderGeometry(0.27, 0.24, 0.13, 24, 1, true), crownMat, 0, 2.86, -0.02).material.side = THREE.DoubleSide;
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2;
+            part(group, new THREE.ConeGeometry(0.065, 0.18, 8), crownMat, Math.sin(a) * 0.255, 3.0, Math.cos(a) * 0.255 - 0.02);
+          }
+        }
+      }
+
+      group.userData = { legL, legR, armL, armR, head, walkPhase: Math.random() * Math.PI * 2 };
+      return group;
+    }
+
+    // Pos Imigrasi / Meja Seleksi Tuan Jaka (Close-Up Interview Studio Style!)
+    const deskGroup = new THREE.Group();
+    const deskBase = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.35, 1.45), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 }));
+    deskBase.position.set(0, 0.68, 0);
+    deskBase.castShadow = true;
+    deskGroup.add(deskBase);
+
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.18, 1.65), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 }));
+    deskTop.position.set(0, 1.4, 0);
+    deskGroup.add(deskTop);
+
+    const deskSignTex = makeSignTexture('#1d4ed8', '#fde047', 'PULAU JAKA', 'TERIMA SEMUA ALASAN ABSURD', '#facc15');
+    window.deskSignMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.05), new THREE.MeshBasicMaterial({ map: deskSignTex }));
+    window.deskSignMesh.position.set(0, 0.7, 0.74);
+    deskGroup.add(window.deskSignMesh);
+
+    // Laptop + Coffee Mug + Red/Green Buttons on Desk
+    const laptopBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.65), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    laptopBase.position.set(-0.95, 1.52, 0.1);
+    deskGroup.add(laptopBase);
+    const laptopScreen = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.62, 0.08), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    laptopScreen.position.set(-0.95, 1.84, -0.2);
+    laptopScreen.rotation.x = -0.15;
+    deskGroup.add(laptopScreen);
+
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    mug.position.set(1.25, 1.62, 0.15);
+    deskGroup.add(mug);
+
+    const btnGreen = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+    btnGreen.position.set(0.45, 1.54, 0.35);
+    deskGroup.add(btnGreen);
+    const btnRed = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    btnRed.position.set(0.9, 1.54, 0.35);
+    deskGroup.add(btnRed);
+
+    const officer = createCharacter({ isOfficer: true, skinColor: 0xfde68a });
+    officer.position.set(0.15, 0.1, -1.22);
+    deskGroup.add(officer);
+
+    deskGroup.position.set(0.4, 0.12, 8.2);
+    scene.add(deskGroup);
+
+    // =========================================================
+    // 3. GAME STATE, DEEPSEEK AI BRAIN & QUEUE LOGIC
+    // =========================================================
+    const paletteShirts = [0xec4899, 0x8b5cf6, 0x06b6d4, 0xf97316, 0x10b981, 0xeab308, 0xef4444];
+    const paletteSkins = [0xfcd34d, 0xfdba74, 0xfde68a, 0xd97706];
+
+    const sampleApplicants = [
+      { name: 'alexxx', role: 'Saya punya pengalaman office boy selama 2 tahun, bisa masuk Pulau Jaka?' },
+      { name: 'a_pids', role: 'Saya ingin jadi CEO Pulau Jaka, siap ngatur semua warga!' },
+      { name: 'cacap_198', role: 'Saya dokter spesialis, mau buka klinik gratis di Pulau Jaka.' },
+      { name: 'supraX_gnz', role: 'Aku mau jadi perampok di Pulau Jaka pak, biar seru!' },
+      { name: 'espresso', role: 'Saya jago bikin kopi dan pernah jadi wapres di kota sebelah.' },
+    ];
+
+    const state = {
+      hostName: 'Tuan Jaka',
+      islandName: 'Pulau Jaka',
+      difficulty: 'sedang',
+      speechStyle: 'ekspresif',
+      deepseekKey: '',
+      liveStarted: false,
+      autoLive: true,
+      autoJudge: true,
+      citizens: 12,
+      houses: 6,
+      likes: 3420,
+      likeTapProgress: 0,
+      viewers: 142,
+      queue: [],
+      activeApplicant: null,
+      roamingCitizens: [],
+      flyingCitizens: [],
+      particles: [],
+      cameraShake: 0,
+      resolving: false,
+      ws: null,
+    };
+
+    for (let i = 0; i < 4; i++) {
+      const c = createCharacter({
+        shirtColor: paletteShirts[i % paletteShirts.length],
+        skinColor: paletteSkins[i % paletteSkins.length],
+      });
+      c.position.set((Math.random() - 0.5) * 5, 0.15, -4 - Math.random() * 14);
+      c.userData.targetX = (Math.random() - 0.5) * 5;
+      c.userData.targetZ = -4 - Math.random() * 16;
+      scene.add(c);
+      state.roamingCitizens.push(c);
+    }
+
+    const elCitizens = document.getElementById('stat-citizens');
+    const elHouses = document.getElementById('stat-houses');
+    const elLikes = document.getElementById('stat-likes');
+    const elViewers = document.getElementById('stat-viewers');
+    const elChatFeed = document.getElementById('chat-feed');
+    const elDialogueBox = document.getElementById('dialogue-box');
+    const elDlgSpeaker = document.getElementById('dlg-speaker');
+    const elDlgText = document.getElementById('dlg-text');
+    const elDlgBadge = document.getElementById('dlg-badge');
+    const elAppStamp = document.getElementById('app-stamp');
+    const elToast = document.getElementById('event-toast');
+    const elToastTitle = document.getElementById('event-toast-title');
+    const elToastDesc = document.getElementById('event-toast-desc');
+    const elNukeFlash = document.getElementById('nuke-flash');
+    const elSurpriseSub = document.getElementById('surprise-sub');
+    const LIKE_SURPRISE_GOAL = 500;
+
+    function updateHUD() {
+      elCitizens.textContent = state.citizens;
+      elHouses.textContent = state.houses;
+      elLikes.textContent = state.likes >= 1000 ? (state.likes / 1000).toFixed(1) + 'K' : state.likes;
+      elViewers.textContent = state.viewers;
+      if (elSurpriseSub) elSurpriseSub.textContent = `Tap ${state.likeTapProgress || 0}/${LIKE_SURPRISE_GOAL}`;
+    }
+
+    function showToast(title, desc) {
+      elToastTitle.textContent = title;
+      elToastDesc.textContent = desc;
+      elToast.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => elToast.classList.add('hidden'), 2600);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function addChatMessage(user, msg, badge = '💬', highlight = false) {
+      const row = document.createElement('div');
+      row.className = `text-[11px] leading-snug px-2.5 py-1 rounded-xl max-w-[90%] ${
+        highlight ? 'bg-amber-400/25 border border-amber-400/50 text-amber-100' : 'bg-black/50 text-white'
+      }`;
+      row.innerHTML = `<span class="font-extrabold text-amber-300">${badge} ${escapeHtml(user)}</span> <span class="text-slate-100">${escapeHtml(msg)}</span>`;
+      elChatFeed.appendChild(row);
+      while (elChatFeed.children.length > 24) elChatFeed.removeChild(elChatFeed.firstChild);
+      elChatFeed.scrollTop = elChatFeed.scrollHeight;
+    }
+
+    function spawnBurstParticles(x, y, z, color, count = 16) {
+      const mat = new THREE.MeshBasicMaterial({ color });
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), mat);
+        p.position.set(x, y, z);
+        p.userData = { vx: (Math.random() - 0.5) * 0.24, vy: Math.random() * 0.22 + 0.08, vz: (Math.random() - 0.5) * 0.24, life: 45 };
+        scene.add(p);
+        state.particles.push(p);
+      }
+    }
+
+    async function generateHostComment(app) {
+      if (state.deepseekKey) {
+        try {
+          const resp = await fetch('https://api.deepseek.com/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${state.deepseekKey}`
+            },
+            body: JSON.stringify({
+              model: 'deepseek-chat',
+              messages: [
+                {
+                  role: 'system',
+                  content: `Kamu adalah ${state.hostName}, pemilik ${state.islandName} di game Live TikTok. Gaya bicara: ${state.speechStyle}. Kesulitan: ${state.difficulty}. Jawab singkat (maksimal 2 kalimat lucu/ekspresif bahasa Indonesia) menanggapi alasan pelamar, lalu akhiri dengan tepat satu tag [SETUJU] atau [TOLAK].`
+                },
+                { role: 'user', content: `Pelamar @${app.name} berkata: "${app.role}"` }
+              ],
+              max_tokens: 100,
+              temperature: 0.85
+            })
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            const raw = data?.choices?.[0]?.message?.content?.trim();
+            if (raw) {
+              const approved = !/\[TOLAK\]/i.test(raw);
+              const text = raw.replace(/\[(SETUJU|TOLAK)\]/gi, '').trim();
+              return { text, approved };
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Smart built-in judgment + responses based on difficulty & style
+      const r = app.role.toLowerCase();
+      if (/perampok|bajak|narkoba|hancur|maling/.test(r)) {
+        const text = state.speechStyle === 'halus'
+          ? `Waduh @${app.name}, ${state.islandName} tidak menerima pembuat onar ya.`
+          : `Heh @${app.name}! Mau merampok di ${state.islandName}?! Siap-siap ditendang!`;
+        return { text, approved: false };
+      }
+      if (/ceo|dokter|asisten|kopi|wapres|pengawal|villa/.test(r)) {
+        return {
+          text: `Wah mantap @${app.name}! ${state.islandName} memang butuh orang seperti kamu!`,
+          approved: state.difficulty === 'sulit' ? Math.random() > 0.35 : true
+        };
+      }
+      if (state.difficulty === 'sulit' && r.length < 24) {
+        return {
+          text: `Hmm alasanmu terlalu singkat nih @${app.name}, belum lolos seleksi ${state.islandName}!`,
+          approved: false
+        };
+      }
+      return {
+        text: `Oke @${app.name}, alasanmu masuk ${state.islandName} boleh juga!`,
+        approved: state.difficulty === 'mudah' ? true : Math.random() > 0.25
+      };
+    }
+
+    function enqueueApplicant(name, role, isVip = false, avatarUrl = '') {
+      if (state.queue.length >= 6) return;
+      const shirtColor = isVip ? 0xfacc15 : paletteShirts[Math.floor(Math.random() * paletteShirts.length)];
+      const skinColor = paletteSkins[Math.floor(Math.random() * paletteSkins.length)];
+      const mesh = createCharacter({ shirtColor, skinColor, isVip, role });
+      mesh.position.set(-1.35, 0.15, 14.5 + state.queue.length * 1.8);
+      scene.add(mesh);
+      attachNametag(mesh, name, avatarUrl, isVip);
+
+      if (isVip) {
+        AudioEngine.sfxVip();
+        const vipText = `Sultan ${name} masuk jalur VIP ${state.islandName}!`;
+        showCharBubble(officer, vipText);
+        AudioEngine.speak(vipText, { isHost: true });
+        showToast('👑 VIP MASUK!', `@${name} langsung masuk tanpa antre!`);
+        addChatMessage(name, 'Mengirim Hadiah VIP 👑', '👑', true);
+        spawnBurstParticles(mesh.position.x, 2, mesh.position.z, 0xfacc15, 22);
+        mesh.userData.targetX = (Math.random() - 0.5) * 4;
+        mesh.userData.targetZ = -5 - Math.random() * 14;
+        state.roamingCitizens.push(mesh);
+        state.citizens += 1;
+        updateHUD();
+        return;
+      }
+
+      state.queue.push({ name, role, isVip, mesh });
+      if (!state.activeApplicant && !state.resolving) advanceQueue();
+    }
+
+    function advanceQueue() {
+      if (state.activeApplicant || state.queue.length === 0) return;
+      const next = state.queue.shift();
+      state.activeApplicant = next;
+      next.atDesk = false;
+      next.targetPos = new THREE.Vector3(-0.95, 0.15, 9.7);
+    }
+
+    async function showApplicantCard(app) {
+      elDlgSpeaker.textContent = `🧑 @${app.name} • PELAMAR`;
+      elDlgText.textContent = `"${app.role}"`;
+      elDlgBadge.textContent = `Antrean: ${state.queue.length + 1}`;
+      elAppStamp.classList.add('hidden');
+      elDialogueBox.classList.remove('hidden');
+
+      AudioEngine.sfxPop();
+      showCharBubble(app.mesh, app.role);
+
+      // Pre-fetch AI reply while applicant is speaking so Q&A feels instant
+      const hostReplyPromise = generateHostComment(app);
+      await AudioEngine.speak(app.role, { isHost: false });
+      await new Promise((r) => setTimeout(r, 320));
+
+      if (state.activeApplicant !== app || state.resolving) return;
+      const result = await hostReplyPromise;
+      if (state.activeApplicant !== app || state.resolving) return;
+
+      elDlgSpeaker.textContent = `👑 ${state.hostName.toUpperCase()} • MENILAI`;
+      elDlgText.textContent = `"${result.text}"`;
+      showCharBubble(officer, result.text);
+      await AudioEngine.speak(result.text, { isHost: true });
+
+      if (state.autoJudge && state.activeApplicant === app && !state.resolving) {
+        setTimeout(() => {
+          if (state.activeApplicant === app && !state.resolving) {
+            resolveApplicant(result.approved);
+          }
+        }, 550);
+      }
+    }
+
+    function resolveApplicant(approved) {
+      const app = state.activeApplicant;
+      if (!app || state.resolving) return;
+      state.resolving = true;
+
+      elAppStamp.textContent = approved ? 'DISETUJUI' : 'DITOLAK';
+      elAppStamp.className = `absolute right-3 top-6 px-2.5 py-1 border-4 rounded-lg font-black text-sm tracking-widest uppercase stamp-slam pointer-events-none ${
+        approved ? 'border-emerald-400 text-emerald-300 bg-emerald-950/90' : 'border-rose-500 text-rose-300 bg-rose-950/90'
+      }`;
+      elAppStamp.classList.remove('hidden');
+
+      if (approved) {
+        AudioEngine.sfxStamp();
+        const msg = `Oke @${app.name}, selamat datang di ${state.islandName}!`;
+        showCharBubble(officer, msg);
+        AudioEngine.speak(msg, { isHost: true });
+        showToast('✅ DISETUJUI!', `@${app.name} resmi jadi warga ${state.islandName}!`);
+        spawnBurstParticles(app.mesh.position.x, 2.2, app.mesh.position.z, 0x22c55e, 18);
+        state.citizens += 1;
+        updateHUD();
+      } else {
+        AudioEngine.sfxKick();
+        const msg = `Maaf @${app.name}, kamu ditendang keluar!`;
+        showCharBubble(officer, msg);
+        AudioEngine.speak(msg, { isHost: true });
+        showToast('🥾 DITENDANG!', `@${app.name} keluar dari ${state.islandName}!`);
+        spawnBurstParticles(app.mesh.position.x, 1.8, app.mesh.position.z, 0xef4444, 18);
+        state.cameraShake = 0.26;
+      }
+
+      setTimeout(() => {
+        elDialogueBox.classList.add('hidden');
+        if (approved) {
+          app.mesh.userData.targetX = (Math.random() - 0.5) * 4.5;
+          app.mesh.userData.targetZ = -4 - Math.random() * 14;
+          state.roamingCitizens.push(app.mesh);
+        } else {
+          app.mesh.userData.vx = (Math.random() - 0.5) * 0.25 - 0.15;
+          app.mesh.userData.vy = 0.42;
+          app.mesh.userData.vz = 0.35;
+          app.mesh.userData.life = 75;
+          state.flyingCitizens.push(app.mesh);
+        }
+        state.activeApplicant = null;
+        state.resolving = false;
+        advanceQueue();
+      }, 950);
+    }
+
+    // =========================================================
+    // 4. UI & SETTINGS HANDLERS
+    // =========================================================
+    document.getElementById('btn-approve').addEventListener('click', () => { AudioEngine.ensureCtx(); resolveApplicant(true); });
+    document.getElementById('btn-reject').addEventListener('click', () => { AudioEngine.ensureCtx(); resolveApplicant(false); });
+
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      AudioEngine.ensureCtx();
+      e.currentTarget.textContent = AudioEngine.toggleMute() ? '🔇' : '🔊';
+    });
+
+    document.getElementById('btn-cam').addEventListener('click', (e) => {
+      currentCamMode = currentCamMode === 'desk' ? 'island' : 'desk';
+      e.currentTarget.textContent = currentCamMode === 'desk' ? '🎥 Meja' : '🎥 Pulau';
+    });
+
+    document.getElementById('btn-autojudge').addEventListener('click', (e) => {
+      state.autoJudge = !state.autoJudge;
+      e.currentTarget.textContent = state.autoJudge ? '🤖 Oto: ON' : '✋ Oto: OFF';
+      document.getElementById('cfg-autojudge').checked = state.autoJudge;
+    });
+
+    document.getElementById('btn-autolive').addEventListener('click', (e) => {
+      state.autoLive = !state.autoLive;
+      e.currentTarget.textContent = state.autoLive ? '⚡ Tamu: ON' : '⏸️ Tamu: OFF';
+    });
+
+    document.getElementById('btn-cfg-autolive').addEventListener('click', (e) => {
+      state.autoLive = !state.autoLive;
+      e.currentTarget.textContent = state.autoLive ? '⚡ Demo Auto: ON' : '⏸️ Demo Auto: OFF';
+      document.getElementById('btn-autolive').textContent = state.autoLive ? '⚡ Tamu: ON' : '⏸️ Tamu: OFF';
+    });
+
+    document.querySelectorAll('.diff-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.difficulty = b.getAttribute('data-diff');
+        document.querySelectorAll('.diff-btn').forEach((x) => {
+          x.className = 'diff-btn py-1.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] font-bold';
+        });
+        b.className = 'diff-btn py-1.5 rounded-lg bg-amber-500 text-slate-950 border border-amber-300 text-[11px] font-black';
+      });
+    });
+
+    document.querySelectorAll('.style-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.speechStyle = b.getAttribute('data-style');
+        document.querySelectorAll('.style-btn').forEach((x) => {
+          x.className = 'style-btn py-1.5 rounded-lg bg-slate-900 border border-white/10 text-[11px] font-bold';
+        });
+        b.className = 'style-btn py-1.5 rounded-lg bg-amber-500 text-slate-950 border border-amber-300 text-[11px] font-black';
+      });
+    });
+
+    document.getElementById('btn-toggle-ds').addEventListener('click', () => {
+      const inp = document.getElementById('cfg-deepseek-key');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('btn-ws-connect').addEventListener('click', () => {
+      const url = document.getElementById('cfg-ws-url').value.trim();
+      const wsStatus = document.getElementById('ws-status');
+      if (!url) {
+        wsStatus.className = 'text-[10px] text-amber-300 leading-tight';
+        wsStatus.textContent = 'Masukkan URL WebSocket TikFinity/IndoFinity terlebih dahulu.';
+        return;
+      }
+      try {
+        if (state.ws) state.ws.close();
+        const ws = new WebSocket(url);
+        state.ws = ws;
+        wsStatus.className = 'text-[10px] text-cyan-300 leading-tight';
+        wsStatus.textContent = 'Menghubungkan ke ' + url + '...';
+        ws.onopen = () => {
+          wsStatus.className = 'text-[10px] text-emerald-300 leading-tight';
+          wsStatus.textContent = '✅ Terhubung ke Live WebSocket!';
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            const evName = (msg.event || msg.type || '').toLowerCase();
+            const d = msg.data || msg;
+            if (evName === 'chat') {
+              const u = d.uniqueId || d.nickname || 'penonton';
+              const c = d.comment || d.message || '';
+              const av = d.profilePictureUrl || d.avatarUrl || '';
+              if (c) { addChatMessage(u, c, '💬'); enqueueApplicant(u, c, false, av); }
+            } else if (evName === 'gift') {
+              // Wait for streak/combo gifts to finish (repeatEnd === true) before executing
+              if (d.giftType === 1 && d.repeatEnd === false) return;
+              const u = d.uniqueId || d.nickname || 'sultan';
+              const av = d.profilePictureUrl || d.avatarUrl || '';
+              state.lastAvatarByUser = state.lastAvatarByUser || {};
+              if (av) state.lastAvatarByUser[u.toLowerCase()] = av;
+              const gName = (d.giftName || d.gift || 'Hadiah').toString();
+              const rep = Number(d.repeatCount || 1);
+              const coins = Number(d.diamondCount || d.coins || 1) * rep;
+              addChatMessage(u, `mengirim ${gName}${rep > 1 ? ' x' + rep : ''} (${coins}c) 🎁`, '🎁', true);
+              const gl = gName.toLowerCase();
+              if (/rumah|castle|villa|home/.test(gl)) {
+                triggerIslandAction('house', u);
+              } else if (/nuklir|rocket|roket|universe|planet/.test(gl) || coins >= 30) {
+                triggerIslandAction('nuke', u);
+              } else if (/mahkota|crown|vip|doughnut|perfume/.test(gl) || coins >= 20) {
+                triggerIslandAction('vip', u);
+              } else if (/sepatu|kick|tendang|gg/.test(gl)) {
+                triggerIslandAction('kick', u);
+              } else if (coins >= 5) {
+                triggerIslandAction('superskip', u);
+              } else {
+                triggerIslandAction('skip', u);
+              }
+            } else if (evName === 'like') {
+              const u = d.uniqueId || d.nickname || '';
+              const count = Number(d.likeCount || 5);
+              state.likes += count;
+              state.likeTapProgress = (state.likeTapProgress || 0) + count;
+              spawnFloatingHeart();
+              if (state.likeTapProgress >= LIKE_SURPRISE_GOAL) {
+                state.likeTapProgress %= LIKE_SURPRISE_GOAL;
+                updateHUD();
+                triggerIslandAction('surprise', u);
+              } else {
+                updateHUD();
+              }
+            }
+          } catch (_) {}
+        };
+        ws.onerror = () => {
+          wsStatus.className = 'text-[10px] text-rose-300 leading-tight';
+          wsStatus.textContent = 'Gagal terhubung (gunakan Demo Auto jika di preview browser).';
+        };
+      } catch (_) {
+        wsStatus.className = 'text-[10px] text-rose-300 leading-tight';
+        wsStatus.textContent = 'URL WebSocket tidak valid atau diblokir oleh preview.';
+      }
+    });
+
+    function applySetupSettings() {
+      const host = document.getElementById('cfg-host').value.trim() || 'Tuan Jaka';
+      const island = document.getElementById('cfg-island').value.trim() || 'Pulau Jaka';
+      state.hostName = host;
+      state.islandName = island;
+      state.autoJudge = document.getElementById('cfg-autojudge').checked;
+      document.getElementById('btn-autojudge').textContent = state.autoJudge ? '🤖 Oto: ON' : '✋ Oto: OFF';
+      state.deepseekKey = document.getElementById('cfg-deepseek-key').value.trim();
+
+      const tone = document.getElementById('cfg-voice-tone').value;
+      const mode = document.getElementById('cfg-voice-mode').value;
+
+      AudioEngine.setConfig({ tone, mode });
+
+      document.getElementById('hud-host').textContent = host;
+      document.getElementById('hud-island').textContent = island;
+
+      const upper = island.toUpperCase();
+      if (window.archSignMesh) {
+        window.archSignMesh.material.map = makeSignTexture('#0f172a', '#ffffff', upper, 'TERIMA SEMUA ALASAN ABSURD', '#facc15');
+        window.archSignMesh.material.needsUpdate = true;
+      }
+      if (window.deskSignMesh) {
+        window.deskSignMesh.material.map = makeSignTexture('#1d4ed8', '#fde047', upper, 'TERIMA SEMUA ALASAN ABSURD', '#facc15');
+        window.deskSignMesh.material.needsUpdate = true;
+      }
+    }
+
+    document.getElementById('btn-test-voice').addEventListener('click', () => {
+      AudioEngine.ensureCtx();
+      applySetupSettings();
+      const elStatus = document.getElementById('voice-status');
+      elStatus.classList.remove('hidden');
+      elStatus.className = 'text-[10px] text-amber-300 font-semibold leading-tight';
+      elStatus.textContent = 'Menguji suara narator...';
+      AudioEngine.speak(`Halo! Selamat datang di ${state.islandName} bersama ${state.hostName}!`, {
+        isHost: true,
+        onSuccess: () => {
+          elStatus.className = 'text-[10px] text-emerald-300 font-semibold leading-tight';
+          elStatus.textContent = '✅ Suara Narator TTS Indonesia aktif!';
+        },
+        onFallback: () => {
+          elStatus.className = 'text-[10px] text-cyan-300 font-semibold leading-tight';
+          elStatus.textContent = '🔊 Chibi Voice aktif (TTS browser diblokir di preview ini; buka file HTML di Chrome HP untuk suara TTS penuh).';
+        }
+      });
+    });
+
+    document.getElementById('btn-open-setup').addEventListener('click', () => {
+      document.getElementById('setup-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-close-setup').addEventListener('click', () => {
+      document.getElementById('setup-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-start-live').addEventListener('click', () => {
+      AudioEngine.ensureCtx();
+      applySetupSettings();
+      document.getElementById('setup-modal').classList.add('hidden');
+      if (!state.liveStarted) {
+        state.liveStarted = true;
+        addChatMessage(`Sistem ${state.islandName}`, `Live dimulai! ${state.hostName} siap menilai alasan warga.`, '🏝️', true);
+        AudioEngine.speak(`Halo semuanya, selamat datang di Live ${state.islandName}!`, { isHost: true });
+        const first = sampleApplicants[0];
+        addChatMessage(first.name, first.role, '💬');
+        enqueueApplicant(first.name, first.role, false);
+      }
+    });
+
+    function spawnFloatingHeart() {
+      const h = document.createElement('div');
+      h.className = 'floating-heart';
+      h.textContent = ['❤️', '💖', '🏝️', '🔥'][Math.floor(Math.random() * 4)];
+      h.style.setProperty('--dx', `${(Math.random() - 0.5) * 44}px`);
+      stageFrame.appendChild(h);
+      setTimeout(() => h.remove(), 1700);
+    }
+
+    document.getElementById('btn-like').addEventListener('click', () => {
+      AudioEngine.ensureCtx();
+      AudioEngine.sfxPop();
+      state.likes += 15;
+      state.likeTapProgress = (state.likeTapProgress || 0) + 15;
+      spawnFloatingHeart();
+      if (state.likeTapProgress >= LIKE_SURPRISE_GOAL) {
+        state.likeTapProgress %= LIKE_SURPRISE_GOAL;
+        updateHUD();
+        triggerIslandAction('surprise', 'Tuan Rumah');
+      } else {
+        updateHUD();
+      }
+    });
+
+    function promoteInQueue(senderName, toVeryFront = false) {
+      const targetName = senderName || ('penonton_' + Math.floor(10 + Math.random() * 89));
+      const av = (state.lastAvatarByUser && state.lastAvatarByUser[targetName.toLowerCase()]) || '';
+      let idx = state.queue.findIndex((q) => q.name.toLowerCase() === targetName.toLowerCase());
+      if (idx === -1) {
+        // Spawn them into queue if not queued yet
+        const shirtColor = toVeryFront ? 0x38bdf8 : paletteShirts[Math.floor(Math.random() * paletteShirts.length)];
+        const skinColor = paletteSkins[Math.floor(Math.random() * paletteSkins.length)];
+        const role = toVeryFront ? `Saya pakai Super Skip 5c mau masuk ${state.islandName}!` : `Saya pakai Skip Antri 1c mau masuk ${state.islandName}!`;
+        const mesh = createCharacter({ shirtColor, skinColor, isVip: toVeryFront, role });
+        mesh.position.set(-1.35, 0.15, 13.5);
+        scene.add(mesh);
+        attachNametag(mesh, targetName, av, toVeryFront);
+        const item = { name: targetName, role, isVip: false, mesh };
+        if (toVeryFront) {
+          state.queue.unshift(item);
+        } else {
+          const insertPos = Math.max(0, state.queue.length - 1);
+          state.queue.splice(insertPos, 0, item);
+        }
+        idx = state.queue.indexOf(item);
+      } else {
+        const [item] = state.queue.splice(idx, 1);
+        const newIdx = toVeryFront ? 0 : Math.max(0, idx - 1);
+        state.queue.splice(newIdx, 0, item);
+        idx = newIdx;
+      }
+      const moved = state.queue[idx];
+      if (moved) spawnBurstParticles(moved.mesh.position.x, 2.0, moved.mesh.position.z, toVeryFront ? 0xfacc15 : 0x38bdf8, 16);
+      if (!state.activeApplicant && !state.resolving) advanceQueue();
+      return targetName;
+    }
+
+    function triggerIslandAction(act, senderName = '') {
+      if (act === 'skip') {
+        AudioEngine.sfxPop();
+        const who = promoteInQueue(senderName, false);
+        showToast('⏩ SKIP ANTRI (1 COIN)!', `@${who} maju 1 antrean!`);
+        addChatMessage(who, 'Skip Antri 1 Coin ⏩', '⏩', true);
+      } else if (act === 'superskip') {
+        AudioEngine.sfxVip();
+        const who = promoteInQueue(senderName, true);
+        showToast('⚡ SUPER SKIP ANTRI (5 COIN)!', `@${who} langsung ke antrean paling depan!`);
+        addChatMessage(who, 'Super Skip 5 Coin ⚡', '⚡', true);
+      } else if (act === 'vip') {
+        const names = ['sultan_jaka', 'raja_sawer', 'bos_pulau'];
+        const vipName = senderName || names[Math.floor(Math.random() * names.length)];
+        const av = (state.lastAvatarByUser && state.lastAvatarByUser[vipName.toLowerCase()]) || '';
+        enqueueApplicant(vipName, 'VIP Sultan Pulau', true, av);
+      } else if (act === 'kick') {
+        if (state.activeApplicant) resolveApplicant(false);
+      } else if (act === 'surprise') {
+        AudioEngine.sfxVip();
+        showToast('🎁 KEJUTAN TAP-TAP!', senderName ? `Kejutan dari @${senderName}!` : `Hujan hadiah di ${state.islandName}!`);
+        spawnBurstParticles(0, 4.5, 4, 0xfacc15, 28);
+        spawnBurstParticles(0, 4.8, 3.5, 0xec4899, 18);
+        for (let i = 0; i < 4; i++) setTimeout(spawnFloatingHeart, i * 90);
+        state.likes += 120;
+        updateHUD();
+      } else if (act === 'house') {
+        AudioEngine.sfxHouse();
+        const side = state.houses % 2 === 0 ? -1 : 1;
+        const row = Math.floor(state.houses / 2);
+        const zPos = -5 - (row % 5) * 6.5;
+        const xPos = side * (7.8 + Math.floor(row / 5) * 4.5);
+        addHouse(xPos, zPos, 0x93c5fd, 0x1d4ed8, true);
+        state.houses += 1;
+        updateHUD();
+        showToast('🏠 BIKIN RUMAH!', senderName ? `@${senderName} membangun villa ke-${state.houses}!` : `Villa ke-${state.houses} dibangun!`);
+      } else if (act === 'nuke') {
+        AudioEngine.sfxNuke();
+        AudioEngine.speak(`Peringatan! Nuklir ${state.islandName} diluncurkan!`, { isHost: true });
+        showToast('☢️ NUKLIR PULAU!', senderName ? `@${senderName} meluncurkan nuklir!` : 'Semua warga terpental!');
+        elNukeFlash.style.opacity = '0.95';
+        setTimeout(() => { elNukeFlash.style.opacity = '0'; }, 360);
+        state.cameraShake = 0.65;
+        while (state.roamingCitizens.length > 0) {
+          const c = state.roamingCitizens.pop();
+          c.userData.vx = (Math.random() - 0.5) * 0.45;
+          c.userData.vy = 0.45;
+          c.userData.vz = (Math.random() - 0.5) * 0.45;
+          c.userData.life = 80;
+          state.flyingCitizens.push(c);
+        }
+        state.citizens = 0;
+        updateHUD();
+      }
+    }
+
+    document.querySelectorAll('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        AudioEngine.ensureCtx();
+        triggerIslandAction(btn.getAttribute('data-action'));
+      });
+    });
+
+    document.getElementById('chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      AudioEngine.ensureCtx();
+      const input = document.getElementById('chat-input');
+      const val = input.value.trim();
+      if (!val) return;
+      addChatMessage('kamu_owner', val, '🌟', true);
+      enqueueApplicant('kamu_owner', val, false);
+      input.value = '';
+    });
+
+    document.querySelectorAll('.quick-chat').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        AudioEngine.ensureCtx();
+        const msg = chip.getAttribute('data-msg');
+        const user = 'tamu_' + Math.floor(10 + Math.random() * 89);
+        addChatMessage(user, msg, '💬');
+        enqueueApplicant(user, msg, false);
+      });
+    });
+
+    // --- Anti tembus: rintangan, cari jalan memutar, dan jaga jarak ---
+    const BODY_R = 0.5;
+    const obstacles = [
+      [0.4, 8.0, 1.93, 1.03],   // meja + petugas
+      [1.8, -7.5, 0.96, 1.57],  // mobil kuning
+      [-1.8, -15.5, 0.96, 1.57] // mobil merah
+    ].map(([x, z, hx, hz]) => ({ x0: x - hx - BODY_R, x1: x + hx + BODY_R, z0: z - hz - BODY_R, z1: z + hz + BODY_R }));
+
+    function pushOutOfObstacles(p) {
+      for (const o of obstacles) {
+        if (p.x <= o.x0 || p.x >= o.x1 || p.z <= o.z0 || p.z >= o.z1) continue;
+        const left = p.x - o.x0, right = o.x1 - p.x, back = p.z - o.z0, front = o.z1 - p.z;
+        const min = Math.min(left, right, back, front);
+        if (min === left) p.x = o.x0;
+        else if (min === right) p.x = o.x1;
+        else if (min === back) p.z = o.z0;
+        else p.z = o.z1;
+      }
+    }
+
+    function isBlocked(ax, az, bx, bz) {
+      const e = 0.01;
+      return obstacles.some((o) => {
+        let t0 = 0, t1 = 1;
+        for (const [a, d, lo, hi] of [[ax, bx - ax, o.x0 + e, o.x1 - e], [az, bz - az, o.z0 + e, o.z1 - e]]) {
+          if (Math.abs(d) < 1e-9) {
+            if (a <= lo || a >= hi) return false;
+          } else {
+            const u = (lo - a) / d, v = (hi - a) / d;
+            t0 = Math.max(t0, Math.min(u, v));
+            t1 = Math.min(t1, Math.max(u, v));
+          }
+        }
+        return t0 < t1;
+      });
+    }
+
+    // Titik tujuan berikutnya: lurus kalau aman, kalau tidak lewat sudut rintangan terpendek
+    function nextWaypoint(px, pz, tx, tz) {
+      if (!isBlocked(px, pz, tx, tz)) return [tx, tz];
+      const nodes = [[tx, tz]];
+      obstacles.forEach((o) => {
+        const x0 = o.x0 - 0.08, x1 = o.x1 + 0.08, z0 = o.z0 - 0.08, z1 = o.z1 + 0.08;
+        nodes.push([x0, z0], [x1, z0], [x0, z1], [x1, z1]);
+      });
+      const cost = nodes.map((_, i) => (i === 0 ? 0 : Infinity));
+      const done = [];
+      for (;;) {
+        let cur = -1;
+        for (let i = 0; i < nodes.length; i++) if (!done[i] && cost[i] < Infinity && (cur < 0 || cost[i] < cost[cur])) cur = i;
+        if (cur < 0) break;
+        done[cur] = true;
+        const [cx, cz] = nodes[cur];
+        for (let i = 1; i < nodes.length; i++) {
+          if (done[i] || isBlocked(cx, cz, nodes[i][0], nodes[i][1])) continue;
+          cost[i] = Math.min(cost[i], cost[cur] + Math.hypot(nodes[i][0] - cx, nodes[i][1] - cz));
+        }
+      }
+      let best = [tx, tz], bestCost = Infinity;
+      for (let i = 1; i < nodes.length; i++) {
+        const d = Math.hypot(nodes[i][0] - px, nodes[i][1] - pz);
+        if (d < 0.02 || d + cost[i] >= bestCost || isBlocked(px, pz, nodes[i][0], nodes[i][1])) continue;
+        best = nodes[i];
+        bestCost = d + cost[i];
+      }
+      return best;
+    }
+
+    function walkToward(mesh, tx, tz, maxStep) {
+      const [wx, wz] = nextWaypoint(mesh.position.x, mesh.position.z, tx, tz);
+      const dx = wx - mesh.position.x;
+      const dz = wz - mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 1e-6) return 0;
+      const step = Math.min(dist, maxStep);
+      mesh.position.x += (dx / dist) * step;
+      mesh.position.z += (dz / dist) * step;
+      return Math.atan2(dx, dz);
+    }
+
+    // Karakter tidak saling menembus. Pelamar aktif diam di jalurnya, yang lain menghindar.
+    function separateCharacters() {
+      const list = state.queue.map((q) => q.mesh).concat(state.roamingCitizens);
+      const fixed = state.activeApplicant ? state.activeApplicant.mesh : null;
+      if (fixed && !list.includes(fixed)) list.push(fixed);
+      const minDist = 0.95;
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          const a = list[i].position, b = list[j].position;
+          let dx = b.x - a.x, dz = b.z - a.z;
+          let dist = Math.hypot(dx, dz);
+          if (dist >= minDist) continue;
+          if (dist < 1e-4) { dx = 1; dz = 0; dist = 1; }
+          const push = Math.min(0.12, minDist - dist);
+          const nx = dx / dist, nz = dz / dist;
+          const wa = list[i] === fixed ? 0 : list[j] === fixed ? 1 : 0.5;
+          const wb = 1 - wa;
+          // komponen menyamping supaya bisa saling menyalip, tidak macet adu muka
+          const sx = -nz * 0.5, sz = nx * 0.5;
+          a.x -= (nx + sx) * push * wa; a.z -= (nz + sz) * push * wa;
+          b.x += (nx + sx) * push * wb; b.z += (nz + sz) * push * wb;
+        }
+      }
+      list.forEach((m) => pushOutOfObstacles(m.position));
+    }
+
+    // --- Batas karakter supaya tetap ringan (petugas tidak dihitung) ---
+    const MAX_CHARACTERS = 25;
+
+    function removeCharacter(mesh) {
+      removeNametag(mesh);
+      scene.remove(mesh);
+      // bebaskan memori GPU
+      mesh.traverse((o) => {
+        if (!o.isMesh) return;
+        o.geometry.dispose();
+        [].concat(o.material).forEach((m) => {
+          if (m.map) m.map.dispose();
+          m.dispose();
+        });
+      });
+    }
+
+    function trimCharacters() {
+      const active = state.activeApplicant && state.activeApplicant.mesh;
+      let total = state.queue.length + state.roamingCitizens.length;
+      if (active && !state.roamingCitizens.includes(active)) total += 1;
+      // roamingCitizens berurutan: indeks 0 = warga paling lama
+      while (total > MAX_CHARACTERS && state.roamingCitizens.length > 0) {
+        removeCharacter(state.roamingCitizens.shift());
+        total -= 1;
+      }
+    }
+
+    // =========================================================
+    // 5. ANIMATION LOOP & SPEECH BUBBLE PROJECTION
+    // =========================================================
+    let bubbleTarget = null;
+    const _bubbleVec = new THREE.Vector3();
+
+    function showCharBubble(mesh, text) {
+      bubbleTarget = mesh;
+      const b = document.getElementById('char-bubble');
+      const bt = document.getElementById('char-bubble-text');
+      if (!b || !bt) return;
+      bt.textContent = `"${text}"`;
+      b.classList.remove('hidden');
+      clearTimeout(showCharBubble._t);
+      showCharBubble._t = setTimeout(() => {
+        b.classList.add('hidden');
+        bubbleTarget = null;
+      }, 3200);
+    }
+
+    const activeNametags = [];
+
+    function attachNametag(mesh, username, avatarUrl = '', isVip = false) {
+      const layer = document.getElementById('nametags-layer');
+      if (!layer) return;
+      const el = document.createElement('div');
+      el.className = `absolute -translate-x-1/2 -translate-y-full flex items-center gap-1.5 px-2 py-0.5 rounded-full shadow-lg border ${
+        isVip ? 'bg-amber-950/90 border-amber-400 text-amber-200' : 'bg-slate-950/80 border-white/25 text-white'
+      }`;
+      const initial = (username || 'P').charAt(0).toUpperCase();
+      const avatarHtml = avatarUrl
+        ? `<img src="${escapeHtml(avatarUrl)}" alt="" class="w-5 h-5 rounded-full object-cover border border-white/40 shrink-0" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><span style="display:none" class="w-5 h-5 rounded-full bg-gradient-to-tr from-pink-500 to-amber-400 text-[10px] font-black text-slate-950 items-center justify-center shrink-0">${escapeHtml(initial)}</span>`
+        : `<span class="w-5 h-5 rounded-full bg-gradient-to-tr from-pink-500 to-amber-400 text-[10px] font-black text-slate-950 flex items-center justify-center shrink-0">${escapeHtml(initial)}</span>`;
+      el.innerHTML = `${avatarHtml}<span class="text-[10px] font-extrabold tracking-tight max-w-[92px] truncate">@${escapeHtml(username)}</span>`;
+      layer.appendChild(el);
+      activeNametags.push({ mesh, el });
+    }
+
+    function removeNametag(mesh) {
+      const idx = activeNametags.findIndex((t) => t.mesh === mesh);
+      if (idx !== -1) {
+        activeNametags[idx].el.remove();
+        activeNametags.splice(idx, 1);
+      }
+    }
+
+    const _tagVec = new THREE.Vector3();
+    function updateNametags() {
+      const w = stageFrame.clientWidth;
+      const h = stageFrame.clientHeight;
+      for (let i = 0; i < activeNametags.length; i++) {
+        const { mesh, el } = activeNametags[i];
+        mesh.getWorldPosition(_tagVec);
+        _tagVec.y += 3.05;
+        _tagVec.project(camera);
+        if (_tagVec.z > 1 || _tagVec.z < -1) {
+          el.style.display = 'none';
+          continue;
+        }
+        const x = (_tagVec.x * 0.5 + 0.5) * w;
+        const y = (-_tagVec.y * 0.5 + 0.5) * h;
+        if (x < -40 || x > w + 40 || y < 30 || y > h - 40) {
+          el.style.display = 'none';
+        } else {
+          el.style.display = 'flex';
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+        }
+      }
+    }
+
+    function updateCharBubblePos() {
+      const b = document.getElementById('char-bubble');
+      if (!b || b.classList.contains('hidden') || !bubbleTarget) return;
+      bubbleTarget.getWorldPosition(_bubbleVec);
+      _bubbleVec.y += 3.1;
+      _bubbleVec.project(camera);
+      const x = (_bubbleVec.x * 0.5 + 0.5) * stageFrame.clientWidth;
+      const y = (-_bubbleVec.y * 0.5 + 0.5) * stageFrame.clientHeight;
+      b.style.left = `${Math.max(95, Math.min(stageFrame.clientWidth - 95, x))}px`;
+      b.style.top = `${Math.max(85, Math.min(stageFrame.clientHeight - 170, y))}px`;
+    }
+
+    let lastAutoSpawn = 0;
+    let lastChatTick = 0;
+    let lastFrameTime = 0;
+
+    function animate(time) {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(3, Math.max(0, (time - lastFrameTime) / 16.667));
+      lastFrameTime = time;
+
+      // Smooth camera transition between Meja Close-Up & Pulau Wide View
+      const targetPreset = camPresets[currentCamMode];
+      curCamPos.lerp(targetPreset.pos, 0.08);
+      curCamLook.lerp(targetPreset.look, 0.08);
+
+      if (state.activeApplicant && !state.activeApplicant.atDesk) {
+        const app = state.activeApplicant;
+        const dx = app.targetPos.x - app.mesh.position.x;
+        const dz = app.targetPos.z - app.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.12) {
+          app.mesh.rotation.y = walkToward(app.mesh, app.targetPos.x, app.targetPos.z, 0.17 * dt);
+          app.mesh.userData.walkPhase += 0.32 * dt;
+          const swing = Math.sin(app.mesh.userData.walkPhase) * 0.5;
+          app.mesh.userData.legL.rotation.x = swing;
+          app.mesh.userData.legR.rotation.x = -swing;
+          app.mesh.userData.armL.rotation.x = -swing;
+          app.mesh.userData.armR.rotation.x = swing;
+        } else {
+          app.atDesk = true;
+          app.mesh.rotation.y = Math.PI * 0.72; // Face Tuan Jaka & camera side
+          app.mesh.userData.legL.rotation.x = 0;
+          app.mesh.userData.legR.rotation.x = 0;
+          showApplicantCard(app);
+        }
+      }
+
+      state.queue.forEach((q, idx) => {
+        const targetZ = 11.4 + idx * 1.8;
+        if (Math.hypot(-1.35 - q.mesh.position.x, targetZ - q.mesh.position.z) > 0.05) {
+          walkToward(q.mesh, -1.35, targetZ, 0.13 * dt);
+          q.mesh.userData.walkPhase += 0.26 * dt;
+          const s = Math.sin(q.mesh.userData.walkPhase) * 0.4;
+          q.mesh.userData.legL.rotation.x = s;
+          q.mesh.userData.legR.rotation.x = -s;
+        }
+      });
+
+      state.roamingCitizens.forEach((c) => {
+        const goal = { x: c.userData.targetX, z: c.userData.targetZ };
+        pushOutOfObstacles(goal);
+        if (Math.hypot(goal.x - c.position.x, goal.z - c.position.z) < 0.3) {
+          c.userData.targetX = (Math.random() - 0.5) * 5.2;
+          c.userData.targetZ = -3.5 - Math.random() * 17;
+        } else {
+          c.rotation.y = walkToward(c, goal.x, goal.z, 0.065 * dt);
+          c.userData.walkPhase += 0.22 * dt;
+          const s = Math.sin(c.userData.walkPhase) * 0.38;
+          c.userData.legL.rotation.x = s;
+          c.userData.legR.rotation.x = -s;
+        }
+      });
+
+      trimCharacters();
+      separateCharacters();
+
+      for (let i = state.flyingCitizens.length - 1; i >= 0; i--) {
+        const c = state.flyingCitizens[i];
+        c.position.x += c.userData.vx;
+        c.position.y += c.userData.vy;
+        c.position.z += c.userData.vz;
+        c.userData.vy -= 0.015;
+        c.rotation.x += 0.16;
+        c.rotation.z += 0.12;
+        c.userData.life -= 1;
+        if (c.userData.life <= 0 || (c.userData.vy < 0 && c.position.y < 1.2)) { removeCharacter(c); state.flyingCitizens.splice(i, 1); }
+      }
+
+      houseList.forEach((h) => {
+        if (h.userData.dropping) {
+          h.userData.dropVel += 0.03;
+          h.position.y -= h.userData.dropVel;
+          if (h.position.y <= 0.1) { h.position.y = 0.1; h.userData.dropping = false; state.cameraShake = 0.18; }
+        }
+      });
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.position.x += p.userData.vx;
+        p.position.y += p.userData.vy;
+        p.position.z += p.userData.vz;
+        p.userData.vy -= 0.008;
+        p.userData.life -= 1;
+        if (p.userData.life <= 0) { scene.remove(p); state.particles.splice(i, 1); }
+      }
+
+      officer.position.y = 0.1 + Math.sin(time * 0.004) * 0.04;
+      updateNametags();
+      updateCharBubblePos();
+
+      if (state.cameraShake > 0.01) {
+        camera.position.set(
+          curCamPos.x + (Math.random() - 0.5) * state.cameraShake,
+          curCamPos.y + (Math.random() - 0.5) * state.cameraShake,
+          curCamPos.z
+        );
+        state.cameraShake *= 0.88;
+      } else {
+        camera.position.copy(curCamPos);
+      }
+      camera.lookAt(curCamLook);
+
+      if (state.liveStarted && state.autoLive) {
+        if (time - lastAutoSpawn > 5400 && state.queue.length < 2 && !state.activeApplicant) {
+          lastAutoSpawn = time;
+          const pick = sampleApplicants[Math.floor(Math.random() * sampleApplicants.length)];
+          addChatMessage(pick.name, pick.role, '💬');
+          enqueueApplicant(pick.name, pick.role, false);
+        }
+        if (time - lastChatTick > 3200) {
+          lastChatTick = time;
+          state.likes += Math.floor(Math.random() * 8) + 2;
+          state.viewers = Math.max(95, state.viewers + Math.floor(Math.random() * 5) - 2);
+          updateHUD();
+          if (Math.random() > 0.45) spawnFloatingHeart();
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      resizeRenderer();
+      updateHUD();
+      requestAnimationFrame(animate);
+    };
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
