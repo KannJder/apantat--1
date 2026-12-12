@@ -207,13 +207,29 @@
               </label>
             </div>
 
-            <!-- Section 3: API Key DeepSeek -->
+            <!-- Section 3: API Key & Gateway AI -->
             <div class="bg-slate-800/60 border border-white/10 rounded-xl p-2 space-y-1.5">
               <div class="flex items-center justify-between">
-                <span class="text-[11px] font-black text-indigo-300 uppercase">3. API Key DeepSeek (Otak AI)</span>
+                <span class="text-[11px] font-black text-indigo-300 uppercase">3. Otak AI (DeepSeek / Gateway)</span>
                 <button id="btn-toggle-ds" type="button" class="text-[10px] text-slate-300 underline">👁️ Lihat</button>
               </div>
-              <input id="cfg-deepseek-key" type="password" placeholder="sk-... (opsional, untuk balasan AI dinamis)" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-400" />
+              <div class="flex flex-wrap gap-1">
+                <button type="button" data-ai-preset="deepseek" class="ai-preset-btn px-2 py-0.5 rounded-md bg-indigo-600/40 border border-indigo-400/50 text-[9px] font-bold text-indigo-100">DeepSeek Resmi</button>
+                <button type="button" data-ai-preset="dahono" class="ai-preset-btn px-2 py-0.5 rounded-md bg-emerald-600/35 border border-emerald-400/50 text-[9px] font-bold text-emerald-100">Dahono (QRIS)</button>
+                <button type="button" data-ai-preset="helipod" class="ai-preset-btn px-2 py-0.5 rounded-md bg-cyan-600/35 border border-cyan-400/50 text-[9px] font-bold text-cyan-100">Helipod (QRIS)</button>
+                <button type="button" data-ai-preset="openrouter" class="ai-preset-btn px-2 py-0.5 rounded-md bg-amber-600/35 border border-amber-400/50 text-[9px] font-bold text-amber-100">OpenRouter (:free)</button>
+              </div>
+              <input id="cfg-deepseek-key" type="password" placeholder="API Key (sk-... / opsional)" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-indigo-400" />
+              <div class="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label class="block text-[9px] text-slate-400 mb-0.5">Endpoint URL</label>
+                  <input id="cfg-ai-url" type="text" value="https://api.deepseek.com/chat/completions" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] text-cyan-200 focus:outline-none focus:border-indigo-400" />
+                </div>
+                <div>
+                  <label class="block text-[9px] text-slate-400 mb-0.5">Nama Model</label>
+                  <input id="cfg-ai-model" type="text" value="deepseek-chat" class="w-full rounded-lg bg-slate-950 border border-white/15 px-2 py-1 text-[10px] text-amber-200 focus:outline-none focus:border-indigo-400" />
+                </div>
+              </div>
             </div>
 
             <!-- Section 4: Suara Narator Bawaan (Gratis Tanpa API Key) -->
@@ -1346,6 +1362,8 @@
       difficulty: 'sedang',
       speechStyle: 'ekspresif',
       deepseekKey: '',
+      aiEndpoint: 'https://api.deepseek.com/chat/completions',
+      aiModel: 'deepseek-chat',
       liveStarted: false,
       autoLive: true,
       autoJudge: true,
@@ -1438,14 +1456,15 @@
     async function generateHostComment(app) {
       if (state.deepseekKey) {
         try {
-          const resp = await fetch('https://api.deepseek.com/chat/completions', {
+          const endpoint = state.aiEndpoint || 'https://api.deepseek.com/chat/completions';
+          const resp = await fetch(endpoint, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${state.deepseekKey}`
             },
             body: JSON.stringify({
-              model: 'deepseek-chat',
+              model: state.aiModel || 'deepseek-chat',
               messages: [
                 {
                   role: 'system',
@@ -1672,6 +1691,21 @@
       inp.type = inp.type === 'password' ? 'text' : 'password';
     });
 
+    const AI_PRESETS = {
+      deepseek: { url: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
+      dahono: { url: 'https://gateway.dahono.com/v1/chat/completions', model: 'dahono/deepseek-v4-flash' },
+      helipod: { url: 'https://ai.helipod.io/v1/chat/completions', model: 'deepseek-v4.1-flash' },
+      openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free' },
+    };
+    document.querySelectorAll('.ai-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = AI_PRESETS[btn.dataset.aiPreset];
+        if (!p) return;
+        document.getElementById('cfg-ai-url').value = p.url;
+        document.getElementById('cfg-ai-model').value = p.model;
+      });
+    });
+
     document.getElementById('btn-ws-connect').addEventListener('click', () => {
       const url = document.getElementById('cfg-ws-url').value.trim();
       const wsStatus = document.getElementById('ws-status');
@@ -1759,6 +1793,8 @@
       state.autoJudge = document.getElementById('cfg-autojudge').checked;
       document.getElementById('btn-autojudge').textContent = state.autoJudge ? '🤖 Oto: ON' : '✋ Oto: OFF';
       state.deepseekKey = document.getElementById('cfg-deepseek-key').value.trim();
+      state.aiEndpoint = document.getElementById('cfg-ai-url').value.trim() || 'https://api.deepseek.com/chat/completions';
+      state.aiModel = document.getElementById('cfg-ai-model').value.trim() || 'deepseek-chat';
 
       const tone = document.getElementById('cfg-voice-tone').value;
       const mode = document.getElementById('cfg-voice-mode').value;
