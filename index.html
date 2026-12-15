@@ -121,11 +121,6 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
-  <link rel="manifest" href="./manifest.json" />
-  <meta name="theme-color" content="#0f172a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
 </head>
 <body>
   <div id="app-shell">
@@ -1373,6 +1368,8 @@
       likeTapProgress: 0,
       viewers: 142,
       queue: [],
+      lastCommentByUser: {},
+      lastAvatarByUser: {},
       activeApplicant: null,
       roamingCitizens: [],
       flyingCitizens: [],
@@ -1514,32 +1511,48 @@
       };
     }
 
-    function enqueueApplicant(name, role, isVip = false, avatarUrl = '') {
-      if (state.queue.length >= 6) return;
-      const shirtColor = isVip ? 0xfacc15 : paletteShirts[Math.floor(Math.random() * paletteShirts.length)];
+    function insertByPriority(item) {
+      const p = item.priority || 0;
+      if (p <= 0) {
+        state.queue.push(item);
+        return state.queue.length - 1;
+      }
+      let idx = state.queue.findIndex((q) => (q.priority || 0) < p);
+      if (idx === -1) idx = state.queue.length;
+      state.queue.splice(idx, 0, item);
+      return idx;
+    }
+
+    function enqueueApplicant(name, role, isVip = false, avatarUrl = '', priority = null, waitingForReason = false) {
+      const prio = priority !== null ? priority : (isVip ? 2 : 0);
+      if (state.queue.length >= 6) {
+        if (prio > 0) {
+          // Make room for VIP / priority by dropping the last regular queued viewer
+          const dropIdx = [...state.queue].reverse().findIndex((q) => (q.priority || 0) === 0);
+          if (dropIdx !== -1) {
+            const realIdx = state.queue.length - 1 - dropIdx;
+            const [dropped] = state.queue.splice(realIdx, 1);
+            if (dropped && dropped.mesh) removeCharacter(dropped.mesh);
+          } else {
+            return;
+          }
+        } else {
+          return;
+        }
+      }
+      const shirtColor = isVip ? 0xfacc15 : (prio === 1 ? 0x38bdf8 : paletteShirts[Math.floor(Math.random() * paletteShirts.length)]);
       const skinColor = paletteSkins[Math.floor(Math.random() * paletteSkins.length)];
-      const mesh = createCharacter({ shirtColor, skinColor, isVip, role });
+      const mesh = createCharacter({ shirtColor, skinColor, isVip: isVip || prio >= 2, role });
       mesh.position.set(-1.35, 0.15, 14.5 + state.queue.length * 1.8);
       scene.add(mesh);
-      attachNametag(mesh, name, avatarUrl, isVip);
+      attachNametag(mesh, name, avatarUrl, isVip || prio >= 2);
 
-      if (isVip) {
+      const item = { name, role, isVip: isVip || prio >= 2, priority: prio, waitingForReason, mesh };
+      insertByPriority(item);
+      if (prio >= 2) {
         AudioEngine.sfxVip();
-        const vipText = `Sultan ${name} masuk jalur VIP ${state.islandName}!`;
-        showCharBubble(officer, vipText);
-        AudioEngine.speak(vipText, { isHost: true });
-        showToast('👑 VIP MASUK!', `@${name} langsung masuk tanpa antre!`);
-        addChatMessage(name, 'Mengirim Hadiah VIP 👑', '👑', true);
         spawnBurstParticles(mesh.position.x, 2, mesh.position.z, 0xfacc15, 22);
-        mesh.userData.targetX = (Math.random() - 0.5) * 4;
-        mesh.userData.targetZ = -5 - Math.random() * 14;
-        state.roamingCitizens.push(mesh);
-        state.citizens += 1;
-        updateHUD();
-        return;
       }
-
-      state.queue.push({ name, role, isVip, mesh });
       if (!state.activeApplicant && !state.resolving) advanceQueue();
     }
 
@@ -1552,11 +1565,23 @@
     }
 
     async function showApplicantCard(app) {
-      elDlgSpeaker.textContent = `🧑 @${app.name} • PELAMAR`;
-      elDlgText.textContent = `"${app.role}"`;
+      elDlgSpeaker.textContent = app.isVip
+        ? `👑 @${app.name} • JALUR VIP`
+        : (app.priority === 1 ? `⚡ @${app.name} • PRIORITAS` : `🧑 @${app.name} • PELAMAR`);
       elDlgBadge.textContent = `Antrean: ${state.queue.length + 1}`;
       elAppStamp.classList.add('hidden');
       elDialogueBox.classList.remove('hidden');
+
+      if (app.waitingForReason) {
+        const promptMsg = `Makasih gift-nya @${app.name}! Mau jadi apa atau alasannya apa masuk ${state.islandName}? Tulis di komentar ya!`;
+        elDlgSpeaker.textContent = `⏳ MENUNGGU ALASAN • @${app.name}`;
+        elDlgText.textContent = `"${promptMsg}"`;
+        showCharBubble(officer, promptMsg);
+        await AudioEngine.speak(promptMsg, { isHost: true });
+        return; // Wait until @app.name sends a chat comment or host clicks Setuju/Tendang
+      }
+
+      elDlgText.textContent = `"${app.role}"`;
 
       AudioEngine.sfxPop();
       showCharBubble(app.mesh, app.role);
@@ -1721,6 +1746,9 @@
         wsStatus.className = 'text-[10px] text-cyan-300 leading-tight';
         wsStatus.textContent = 'Menghubungkan ke ' + url + '...';
         ws.onopen = () => {
+          state.likes = 0;
+          state.viewers = 0;
+          updateHUD();
           wsStatus.className = 'text-[10px] text-emerald-300 leading-tight';
           wsStatus.textContent = '✅ Terhubung ke Live WebSocket!';
         };
@@ -1733,7 +1761,28 @@
               const u = d.uniqueId || d.nickname || 'penonton';
               const c = d.comment || d.message || '';
               const av = d.profilePictureUrl || d.avatarUrl || '';
-              if (c) { addChatMessage(u, c, '💬'); enqueueApplicant(u, c, false, av); }
+              if (c) {
+                const key = u.toLowerCase();
+                state.lastCommentByUser[key] = c;
+                if (av) state.lastAvatarByUser[key] = av;
+                addChatMessage(u, c, '💬');
+
+                // If this viewer is already at the desk waiting to explain their reason
+                if (state.activeApplicant && state.activeApplicant.name.toLowerCase() === key && state.activeApplicant.waitingForReason && !state.resolving) {
+                  state.activeApplicant.role = c;
+                  state.activeApplicant.waitingForReason = false;
+                  showApplicantCard(state.activeApplicant);
+                  return;
+                }
+                // If this viewer is already in queue waiting for their turn, update their reason
+                const queued = state.queue.find((q) => q.name.toLowerCase() === key);
+                if (queued) {
+                  queued.role = c;
+                  queued.waitingForReason = false;
+                  return;
+                }
+                enqueueApplicant(u, c, false, av, 0, false);
+              }
             } else if (evName === 'gift') {
               // Wait for streak/combo gifts to finish (repeatEnd === true) before executing
               if (d.giftType === 1 && d.repeatEnd === false) return;
@@ -1762,7 +1811,11 @@
             } else if (evName === 'like') {
               const u = d.uniqueId || d.nickname || '';
               const count = Number(d.likeCount || 5);
-              state.likes += count;
+              if (typeof d.totalLikeCount === 'number' && d.totalLikeCount > 0) {
+                state.likes = Math.max(state.likes, d.totalLikeCount);
+              } else {
+                state.likes += count;
+              }
               state.likeTapProgress = (state.likeTapProgress || 0) + count;
               spawnFloatingHeart();
               if (state.likeTapProgress >= LIKE_SURPRISE_GOAL) {
@@ -1770,6 +1823,12 @@
                 updateHUD();
                 triggerIslandAction('surprise', u);
               } else {
+                updateHUD();
+              }
+            } else if (evName === 'roomuser' || evName === 'room_user' || evName === 'viewers') {
+              const vc = Number(d.viewerCount ?? d.viewers ?? d.count ?? 0);
+              if (!Number.isNaN(vc)) {
+                state.viewers = vc;
                 updateHUD();
               }
             }
@@ -1881,35 +1940,40 @@
       }
     });
 
-    function promoteInQueue(senderName, toVeryFront = false) {
+    function promoteInQueue(senderName, level = 'skip') {
       const targetName = senderName || ('penonton_' + Math.floor(10 + Math.random() * 89));
-      const av = (state.lastAvatarByUser && state.lastAvatarByUser[targetName.toLowerCase()]) || '';
-      let idx = state.queue.findIndex((q) => q.name.toLowerCase() === targetName.toLowerCase());
+      const key = targetName.toLowerCase();
+      const av = (state.lastAvatarByUser && state.lastAvatarByUser[key]) || '';
+      const targetPrio = level === 'vip' ? 2 : (level === 'superskip' ? 1 : 0);
+      let idx = state.queue.findIndex((q) => q.name.toLowerCase() === key);
+
       if (idx === -1) {
-        // Spawn them into queue if not queued yet
-        const shirtColor = toVeryFront ? 0x38bdf8 : paletteShirts[Math.floor(Math.random() * paletteShirts.length)];
-        const skinColor = paletteSkins[Math.floor(Math.random() * paletteSkins.length)];
-        const role = toVeryFront ? `Saya pakai Super Skip 5c mau masuk ${state.islandName}!` : `Saya pakai Skip Antri 1c mau masuk ${state.islandName}!`;
-        const mesh = createCharacter({ shirtColor, skinColor, isVip: toVeryFront, role });
-        mesh.position.set(-1.35, 0.15, 13.5);
-        scene.add(mesh);
-        attachNametag(mesh, targetName, av, toVeryFront);
-        const item = { name: targetName, role, isVip: false, mesh };
-        if (toVeryFront) {
-          state.queue.unshift(item);
-        } else {
-          const insertPos = Math.max(0, state.queue.length - 1);
-          state.queue.splice(insertPos, 0, item);
-        }
-        idx = state.queue.indexOf(item);
+        const savedRole = state.lastCommentByUser && state.lastCommentByUser[key];
+        const needsReason = !savedRole;
+        const role = savedRole || `Menunggu @${targetName} menulis alasan di komentar...`;
+        enqueueApplicant(targetName, role, level === 'vip', av, targetPrio, needsReason);
+        idx = state.queue.findIndex((q) => q.name.toLowerCase() === key);
       } else {
         const [item] = state.queue.splice(idx, 1);
-        const newIdx = toVeryFront ? 0 : Math.max(0, idx - 1);
-        state.queue.splice(newIdx, 0, item);
-        idx = newIdx;
+        item.priority = Math.max(item.priority || 0, targetPrio);
+        if (level === 'vip') {
+          item.isVip = true;
+          attachNametag(item.mesh, item.name, av, true);
+        }
+        if (targetPrio > 0) {
+          idx = insertByPriority(item);
+        } else {
+          // Skip 1 step forward, without overtaking higher-priority VIPs
+          let newIdx = Math.max(0, idx - 1);
+          while (newIdx < state.queue.length && (state.queue[newIdx].priority || 0) > item.priority) {
+            newIdx++;
+          }
+          state.queue.splice(newIdx, 0, item);
+          idx = newIdx;
+        }
       }
       const moved = state.queue[idx];
-      if (moved) spawnBurstParticles(moved.mesh.position.x, 2.0, moved.mesh.position.z, toVeryFront ? 0xfacc15 : 0x38bdf8, 16);
+      if (moved) spawnBurstParticles(moved.mesh.position.x, 2.0, moved.mesh.position.z, targetPrio >= 1 ? 0xfacc15 : 0x38bdf8, 18);
       if (!state.activeApplicant && !state.resolving) advanceQueue();
       return targetName;
     }
@@ -1917,19 +1981,21 @@
     function triggerIslandAction(act, senderName = '') {
       if (act === 'skip') {
         AudioEngine.sfxPop();
-        const who = promoteInQueue(senderName, false);
+        const who = promoteInQueue(senderName, 'skip');
         showToast('⏩ SKIP ANTRI (1 COIN)!', `@${who} maju 1 antrean!`);
         addChatMessage(who, 'Skip Antri 1 Coin ⏩', '⏩', true);
       } else if (act === 'superskip') {
         AudioEngine.sfxVip();
-        const who = promoteInQueue(senderName, true);
-        showToast('⚡ SUPER SKIP ANTRI (5 COIN)!', `@${who} langsung ke antrean paling depan!`);
+        const who = promoteInQueue(senderName, 'superskip');
+        showToast('⚡ SUPER SKIP (5 COIN)!', `@${who} naik ke antrean depan untuk wawancara!`);
         addChatMessage(who, 'Super Skip 5 Coin ⚡', '⚡', true);
       } else if (act === 'vip') {
+        AudioEngine.sfxVip();
         const names = ['sultan_jaka', 'raja_sawer', 'bos_pulau'];
         const vipName = senderName || names[Math.floor(Math.random() * names.length)];
-        const av = (state.lastAvatarByUser && state.lastAvatarByUser[vipName.toLowerCase()]) || '';
-        enqueueApplicant(vipName, 'VIP Sultan Pulau', true, av);
+        const who = promoteInQueue(vipName, 'vip');
+        showToast('👑 PRIORITAS VIP (20+ COIN)!', `@${who} maju ke barisan paling depan untuk ditanya!`);
+        addChatMessage(who, 'Jalur VIP Prioritas Barisan Depan 👑', '👑', true);
       } else if (act === 'kick') {
         if (state.activeApplicant) resolveApplicant(false);
       } else if (act === 'surprise') {
@@ -2351,11 +2417,6 @@
       updateHUD();
       requestAnimationFrame(animate);
     };
-  </script>
-  <script>
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
   </script>
 </body>
 </html>
