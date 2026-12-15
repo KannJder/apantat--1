@@ -121,6 +121,11 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
 </head>
 <body>
   <div id="app-shell">
@@ -265,22 +270,13 @@
       <!-- Top Streamer & Stats HUD -->
       <div class="absolute top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none">
         <div class="flex flex-col gap-1.5 pointer-events-auto">
-          <div class="glass-pill rounded-full pl-1.5 pr-3 py-1 flex items-center gap-2">
-            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-amber-400 to-rose-500 flex items-center justify-center font-black text-sm text-slate-950 shadow">
-              👑
+          <span id="hud-host" class="hidden">Tuan Jaka</span>
+          <span id="hud-island" class="hidden">Pulau Jaka</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <div class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 text-amber-300">
+              <span>👥</span>
+              <span id="stat-citizens">0</span> Warga
             </div>
-            <div class="leading-tight">
-              <div class="text-xs font-extrabold tracking-tight flex items-center gap-1">
-                <span id="hud-host">Tuan Jaka</span>
-                <span class="px-1.5 py-0.5 text-[9px] rounded bg-rose-500 text-white font-bold">LIVE</span>
-              </div>
-              <div class="text-[10px] text-amber-300 font-semibold">
-                🏝️ <span id="hud-island">Pulau Jaka</span> • <span id="stat-citizens">0</span> Warga
-              </div>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-1.5">
             <div class="glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold flex items-center gap-1 text-emerald-300">
               <span>🏠</span>
               <span id="stat-houses">6</span> Rumah
@@ -298,6 +294,7 @@
               <span>👁️</span>
               <span id="stat-viewers">142</span>
             </div>
+            <button id="btn-toggle-gifts" title="Panel Gift Manual" class="glass-pill rounded-full w-8 h-8 flex items-center justify-center text-sm hover:bg-white/10">🎁</button>
             <button id="btn-sound" title="Suara" class="glass-pill rounded-full w-8 h-8 flex items-center justify-center text-sm hover:bg-white/10">🔊</button>
             <button id="btn-open-setup" title="Pengaturan Live" class="glass-pill rounded-full w-8 h-8 flex items-center justify-center text-sm hover:bg-white/10">⚙️</button>
           </div>
@@ -315,8 +312,8 @@
         </div>
       </div>
 
-      <!-- Right Action / Gift Panel -->
-      <div class="absolute right-2.5 top-24 z-20 flex flex-col gap-1.5 w-28">
+      <!-- Right Action / Gift Panel (disembunyikan secara bawaan agar layar lega) -->
+      <div id="gift-panel" class="hidden absolute right-2.5 top-24 z-20 flex flex-col gap-1.5 w-28">
         <button data-action="skip" class="gift-btn glass-pill rounded-xl px-2 py-1.5 flex items-center gap-1.5 text-left border-cyan-400/50 hover:bg-cyan-500/20">
           <span class="text-base">⏩</span>
           <div class="leading-tight">
@@ -375,7 +372,7 @@
       </div>
 
       <!-- Queue / Event Toast -->
-      <div id="event-toast" class="hidden absolute top-24 left-3 right-32 z-30 pointer-events-none">
+      <div id="event-toast" class="hidden absolute top-24 left-3 right-3 z-30 pointer-events-none">
         <div class="glass-pill rounded-xl px-3 py-2 border-amber-400/60 shadow-lg animate-pop">
           <div id="event-toast-title" class="text-[11px] font-black text-amber-300 uppercase tracking-wide"></div>
           <div id="event-toast-desc" class="text-[11px] text-white font-medium mt-0.5"></div>
@@ -383,7 +380,7 @@
       </div>
 
       <!-- Live Dialogue & Applicant Decision Card (Modeled after HRD Interview Box) -->
-      <div id="dialogue-box" class="hidden absolute left-3 right-3 bottom-44 z-30">
+      <div id="dialogue-box" class="hidden absolute left-3 right-3 bottom-32 z-30">
         <div class="bg-slate-950/88 backdrop-blur-md text-white rounded-2xl p-3 shadow-2xl border-2 border-amber-400/80 animate-pop relative overflow-hidden">
           <div class="flex items-center justify-between mb-1">
             <span id="dlg-speaker" class="text-[10px] font-black uppercase tracking-wider text-amber-300">
@@ -415,14 +412,14 @@
       <div class="absolute bottom-0 left-0 right-0 z-20 p-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent">
         <div id="chat-feed" class="h-28 overflow-y-auto no-scrollbar flex flex-col justify-end gap-1 mb-2 pr-8"></div>
 
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-2">
+        <div class="hidden items-center gap-1.5 overflow-x-auto no-scrollbar mb-2">
           <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-amber-200 hover:bg-white/15" data-msg="Saya ingin jadi CEO Pulau Jaka, pengalaman ngatur 100 pulau!">💼 Jadi CEO</button>
           <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-emerald-200 hover:bg-white/15" data-msg="Saya dokter spesialis pulau, siap jaga kesehatan warga!">🩺 Jadi Dokter</button>
           <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-rose-200 hover:bg-white/15" data-msg="Saya mau jadi perampok di Pulau Jaka pak!">🏴‍☠️ Perampok</button>
           <button class="quick-chat shrink-0 px-2.5 py-1 rounded-full glass-pill text-[10px] font-semibold text-cyan-200 hover:bg-white/15" data-msg="Saya mau jadi asisten pribadi Tuan Jaka!">📋 Asisten</button>
         </div>
 
-        <form id="chat-form" class="flex items-center gap-2">
+        <form id="chat-form" class="hidden items-center gap-2">
           <input
             id="chat-input"
             type="text"
@@ -1894,6 +1891,10 @@
       });
     });
 
+    document.getElementById('btn-toggle-gifts').addEventListener('click', () => {
+      document.getElementById('gift-panel').classList.toggle('hidden');
+    });
+
     document.getElementById('btn-open-setup').addEventListener('click', () => {
       document.getElementById('setup-modal').classList.remove('hidden');
     });
@@ -2417,6 +2418,11 @@
       updateHUD();
       requestAnimationFrame(animate);
     };
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
   </script>
 </body>
 </html>
